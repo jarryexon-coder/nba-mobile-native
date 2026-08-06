@@ -1,4 +1,4 @@
-import { createAsyncStorage } from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
 import { Auth, getAuth, initializeAuth } from 'firebase/auth';
@@ -17,7 +17,6 @@ export const firebaseConfigured = requiredKeys.every(key => Boolean(config[key])
 
 let app: FirebaseApp | undefined;
 let auth: Auth | undefined;
-const storage = createAsyncStorage('sports-analytics-auth');
 
 export function getFirebaseAuth() {
   if (!firebaseConfigured) throw new Error('Firebase login is not configured for this build. Add the EXPO_PUBLIC_FIREBASE_* values and restart Expo.');
@@ -26,8 +25,8 @@ export function getFirebaseAuth() {
   try {
     // Metro resolves Firebase's React Native entrypoint, while the web-oriented
     // TypeScript declaration does not expose this RN-only helper.
-    const reactNativePersistence = (FirebaseAuth as typeof FirebaseAuth & { getReactNativePersistence: (value: typeof storage) => unknown }).getReactNativePersistence;
-    auth = initializeAuth(app, { persistence: reactNativePersistence(storage) as never });
+    const reactNativePersistence = (FirebaseAuth as typeof FirebaseAuth & { getReactNativePersistence: (value: typeof AsyncStorage) => unknown }).getReactNativePersistence;
+    auth = initializeAuth(app, { persistence: reactNativePersistence(AsyncStorage) as never });
   } catch {
     auth = getAuth(app);
   }
