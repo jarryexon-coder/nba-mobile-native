@@ -1,0 +1,98 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Screen } from '../components/Screen';
+import { DailyPick, getDailyPicks } from '../services/dailyPicks';
+import { colors } from '../theme';
+
+const sports = ['nba', 'nfl', 'mlb'] as const;
+type Sport = (typeof sports)[number];
+type Filter = 'all' | 'pending' | 'tracked';
+
+const number = (value?: number, suffix = '') => value === undefined || !Number.isFinite(value)
+  ? '—' : `${Math.abs(value % 1) < .001 ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
+
+export function PredictionsOutcomeScreen() {
+  const [sport, setSport] = useState<Sport>('nba');
+  const [picks, setPicks] = useState<DailyPick[]>([]);
+  const [date, setDate] = useState<string>();
+  const [source, setSource] = useState('Railway prediction model');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
+  const [tracked, setTracked] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState<string>();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const load = useCallback(async (refresh = false) => {
+    refresh ? setRefreshing(true) : setLoading(true);
+    setError(undefined);
+    try {
+      const result = await getDailyPicks(sport);
+      setPicks(result.picks);
+      setDate(result.date);
+      setSource(result.source);
+      setExpanded(undefined);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load prediction outcomes.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [sport]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const shown = useMemo(() => picks.filter(pick => {
+    const matchesSearch = `${pick.player} ${pick.team} ${pick.stat}`.toLowerCase().includes(search.toLowerCase());
+    return matchesSearch && (filter !== 'tracked' || tracked.includes(pick.id));
+  }).sort((left, right) => right.confidence - left.confidence || (right.edge ?? 0) - (left.edge ?? 0)), [filter, picks, search, tracked]);
+  const averageConfidence = picks.length ? Math.round(picks.reduce((sum, pick) => sum + pick.confidence, 0) / picks.length) : 0;
+  const positiveEdges = picks.filter(pick => (pick.edge ?? 0) > 0).length;
+  const displayDate = date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Today';
+  const toggleTracked = (id: string) => setTracked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+
+  return <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.primary} />}>
+    <View style={styles.hero}>
+      <Text style={styles.eyebrow}>PREDICTION OUTCOMES · {displayDate.toUpperCase()}</Text>
+      <Text style={styles.heading}>Model predictions</Text>
+      <Text style={styles.description}>Live projection signals, market lines, and transparent confidence. Outcomes remain pending until their games finish.</Text>
+      <View style={styles.summary}>
+        <Summary value={String(picks.length)} label="ACTIVE" />
+        <Summary value={`${averageConfidence}%`} label="AVG CONF." />
+        <Summary value={String(positiveEdges)} label="OVER LEANS" />
+      </View>
+    </View>
+
+    <View style={styles.tabs}>{sports.map(option => <Pressable key={option} onPress={() => setSport(option)} style={[styles.tab, sport === option && styles.activeTab]}><Text style={[styles.tabText, sport === option && styles.activeTabText]}>{option.toUpperCase()}</Text></Pressable>)}</View>
+    <View style={styles.freshness}><View style={styles.dot} /><Text style={styles.freshnessText}>{source}</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={20} /></Pressable></View>
+    <View style={styles.search}><MaterialIcons name="search" size={19} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Search player, team, or market" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{(['all', 'pending', 'tracked'] as Filter[]).map(option => <Pressable key={option} onPress={() => setFilter(option)} style={[styles.filter, filter === option && styles.activeFilter]}><Text style={[styles.filterText, filter === option && styles.activeFilterText]}>{option === 'all' ? 'ALL PREDICTIONS' : option.toUpperCase()}</Text></Pressable>)}</ScrollView>
+
+    {loading ? <ActivityIndicator color={colors.primary} size="large" style={styles.loader} /> : error ? <Failure error={error} retry={() => load()} /> : !shown.length ? <Empty tracked={filter === 'tracked'} /> : <View style={styles.list}>{shown.map(pick => <PredictionCard key={pick.id} pick={pick} tracked={tracked.includes(pick.id)} expanded={expanded === pick.id} onToggleTrack={() => toggleTracked(pick.id)} onToggleDetail={() => setExpanded(current => current === pick.id ? undefined : pick.id)} />)}</View>}
+  </Screen>;
+}
+
+function Summary({ value, label }: { value: string; label: string }) { return <View style={styles.summaryItem}><Text style={styles.summaryValue}>{value}</Text><Text style={styles.summaryLabel}>{label}</Text></View>; }
+
+function PredictionCard({ pick, tracked, expanded, onToggleTrack, onToggleDetail }: { pick: DailyPick; tracked: boolean; expanded: boolean; onToggleTrack: () => void; onToggleDetail: () => void }) {
+  const positive = (pick.edge ?? 0) >= 0;
+  const selection = pick.type ?? (positive ? 'Over' : 'Under');
+  return <View style={[styles.card, { borderLeftColor: positive ? '#52D5A1' : '#FF8190' }]}>
+    <View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{pick.player}{pick.position ? ` · ${pick.position}` : ''}</Text><Text style={styles.team}>{pick.team} · {pick.sport}</Text></View><View style={[styles.confidence, { backgroundColor: pick.confidence >= 80 ? '#173E35' : '#173967' }]}><Text style={[styles.confidenceValue, { color: pick.confidence >= 80 ? '#65E4B8' : '#9BC8FF' }]}>{pick.confidence}%</Text><Text style={styles.confidenceLabel}>CONF.</Text></View></View>
+    <Text style={styles.market}>{pick.stat} <Text style={[styles.selection, !positive && styles.under]}>{selection} {number(pick.line)}</Text></Text>
+    <View style={styles.metrics}><Metric label="PROJECTED" value={number(pick.projection)} icon="insights" /><Metric label="MODEL EDGE" value={pick.edge === undefined ? '—' : `${positive ? '+' : ''}${number(pick.edge, '%')}`} icon="trending-up" accent={positive ? '#65E4B8' : '#FF9BA7'} /><Metric label="MARKET LINE" value={number(pick.line)} icon="timeline" /></View>
+    <Text style={styles.analysis}>{pick.analysis}</Text>
+    {expanded && <View style={styles.detail}><Text style={styles.detailTitle}>MODEL DETAILS</Text><Text style={styles.detailText}>This pending prediction compares the current projection with the displayed line. Confidence is calibrated across the app and is capped at 92%.</Text><Text style={styles.detailSource}>SOURCE · {pick.source ?? 'Current data model'}</Text></View>}
+    <View style={styles.footer}><Pressable onPress={onToggleDetail} style={styles.textButton}><Text style={styles.textButtonLabel}>{expanded ? 'Hide details' : 'View details'}</Text><MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color={colors.primary} /></Pressable><Pressable onPress={onToggleTrack} style={[styles.track, tracked && styles.tracked]}><MaterialIcons name={tracked ? 'bookmark' : 'bookmark-border'} size={16} color="#fff" /><Text style={styles.trackText}>{tracked ? 'Tracked' : 'Track'}</Text></Pressable></View>
+  </View>;
+}
+
+function Metric({ label, value, icon, accent }: { label: string; value: string; icon: 'insights' | 'trending-up' | 'timeline'; accent?: string }) { return <View style={styles.metric}><MaterialIcons name={icon} size={16} color={accent ?? colors.primary} /><Text style={[styles.metricValue, accent ? { color: accent } : undefined]}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>; }
+function Failure({ error, retry }: { error: string; retry: () => void }) { return <View style={styles.state}><MaterialIcons name="cloud-off" size={27} color={colors.danger} /><Text style={styles.stateText}>{error}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.retryText}>Try again</Text></Pressable></View>; }
+function Empty({ tracked }: { tracked: boolean }) { return <View style={styles.state}><MaterialIcons name={tracked ? 'bookmark-border' : 'hourglass-empty'} size={27} color={colors.muted} /><Text style={styles.stateText}>{tracked ? 'No predictions are being tracked yet.' : 'No active predictions match these filters right now.'}</Text></View>; }
+
+const styles = StyleSheet.create({
+  hero: { backgroundColor: '#173A67', borderRadius: 18, padding: 17, gap: 5 }, eyebrow: { color: '#A7C8FF', fontSize: 10, fontWeight: '800', letterSpacing: .9 }, heading: { color: '#fff', fontSize: 28, fontWeight: '800' }, description: { color: '#C9D9F1', fontSize: 12, lineHeight: 18 }, summary: { flexDirection: 'row', marginTop: 9, backgroundColor: '#102B50', borderRadius: 12 }, summaryItem: { flex: 1, alignItems: 'center', paddingVertical: 10 }, summaryValue: { color: '#fff', fontSize: 17, fontWeight: '800' }, summaryLabel: { color: '#9BBEFF', fontSize: 8, fontWeight: '800', marginTop: 2 }, tabs: { flexDirection: 'row', gap: 8 }, tab: { flex: 1, alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, paddingVertical: 10, borderRadius: 11 }, activeTab: { backgroundColor: colors.primary, borderColor: colors.primary }, tabText: { color: colors.muted, fontSize: 12, fontWeight: '800' }, activeTabText: { color: '#fff' }, freshness: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16 }, dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3BCB93' }, freshnessText: { color: colors.text, fontSize: 11, fontWeight: '700', maxWidth: 255 }, search: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12 }, searchInput: { flex: 1, paddingVertical: 11, color: colors.text, fontSize: 14 }, filters: { gap: 7 }, filter: { paddingHorizontal: 11, paddingVertical: 8, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 9 }, activeFilter: { backgroundColor: '#1C3E6F', borderColor: colors.primary }, filterText: { color: colors.muted, fontSize: 10, fontWeight: '800' }, activeFilterText: { color: '#E4EFFF' }, loader: { marginTop: 48 }, list: { gap: 12 }, card: { gap: 11, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, padding: 14, borderRadius: 16 }, cardTop: { flexDirection: 'row', gap: 10 }, playerCopy: { flex: 1 }, player: { color: colors.text, fontSize: 17, fontWeight: '800' }, team: { color: colors.muted, fontSize: 12, marginTop: 2 }, confidence: { borderRadius: 9, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 5 }, confidenceValue: { fontSize: 16, fontWeight: '800' }, confidenceLabel: { color: colors.muted, fontSize: 8, fontWeight: '800' }, market: { color: colors.muted, fontWeight: '700', fontSize: 14 }, selection: { color: '#FFD266', fontWeight: '800' }, under: { color: '#FF9BA7' }, metrics: { flexDirection: 'row', backgroundColor: '#101B30', borderRadius: 11, paddingVertical: 10 }, metric: { flex: 1, gap: 2, alignItems: 'center' }, metricValue: { color: colors.text, fontSize: 14, fontWeight: '800' }, metricLabel: { color: colors.muted, fontSize: 8, fontWeight: '800' }, analysis: { color: colors.muted, fontSize: 12, lineHeight: 18 }, detail: { gap: 5, padding: 11, borderRadius: 10, backgroundColor: '#101B30' }, detailTitle: { color: '#9BBEFF', fontSize: 9, fontWeight: '800', letterSpacing: .7 }, detailText: { color: colors.muted, fontSize: 11, lineHeight: 16 }, detailSource: { color: '#83A9D7', fontSize: 10, fontWeight: '700' }, footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, textButton: { flexDirection: 'row', alignItems: 'center' }, textButtonLabel: { color: colors.primary, fontSize: 12, fontWeight: '800' }, track: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 9, backgroundColor: colors.primary }, tracked: { backgroundColor: '#2B8465' }, trackText: { color: '#fff', fontSize: 11, fontWeight: '800' }, state: { alignItems: 'center', gap: 10, padding: 25, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16 }, stateText: { color: colors.muted, textAlign: 'center', lineHeight: 20 }, retry: { paddingHorizontal: 15, paddingVertical: 9, backgroundColor: colors.primary, borderRadius: 10 }, retryText: { color: '#fff', fontWeight: '800' },
+});
