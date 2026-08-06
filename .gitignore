@@ -1,0 +1,16 @@
+# Dependencies are restored from package-lock.json during EAS builds.
+node_modules/
+
+# Generated Expo and export output.
+.expo/
+dist/
+
+# Local configuration may contain credentials or environment-specific values.
+.env
+.env.local
+.env.*.local
+
+# Platform and operating-system artifacts.
+.DS_Store
+*.ipa
+*.mobileprovision
