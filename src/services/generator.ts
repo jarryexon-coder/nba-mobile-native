@@ -1,4 +1,4 @@
-import { PYTHON_API_BASE as API_BASE } from './apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE as API_BASE } from './apiConfig';
 
 export type GeneratedInsight = {
   id: string;
@@ -13,7 +13,7 @@ export type GeneratedInsight = {
 };
 
 export async function generateInsights(surface: 'predictions' | 'fantasy' | 'daily-picks' | 'prizepicks', sport = 'nba'): Promise<GeneratedInsight[]> {
-  const response = await fetch(`${API_BASE}/api/generator/generate`, {
+  const response = await authenticatedFetch(`${API_BASE}/api/generator/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ surface, sport, count: 8 }),

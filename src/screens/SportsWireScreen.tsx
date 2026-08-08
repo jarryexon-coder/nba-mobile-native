@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
-import { PYTHON_API_BASE } from '../services/apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from '../services/apiConfig';
 import { colors } from '../theme';
 
 // Keep this screen on one provider path while we isolate its native render warning.
@@ -20,7 +20,7 @@ function reportDate(value?: string) { if (!value) return 'Reported date unavaila
 
 async function getWire(sport: Sport): Promise<Article[]> {
   const path = sport === 'mlb' ? '/api/mlb/news' : `/api/tank/news/${sport}`;
-  const response = await fetch(`${PYTHON_API_BASE}${path}?_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}${path}?_t=${Date.now()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || (payload as { success?: boolean }).success === false) throw new Error((payload as { error?: string }).error || `SportsWire is unavailable (${response.status}).`);
   return asRows(payload).map((item, index): Article => { const row = item && typeof item === 'object' ? item as Record<string, unknown> : {}; const title = String(row.title ?? row.headline ?? 'Sports update'); const description = String(row.description ?? row.summary ?? 'Tank01 sports news'); const reportedAt = row.reported_at ?? row.published_at ?? row.publishedAt ?? row.date ?? row.timestamp; return { id: String(row.id ?? row.url ?? `news-${index}`), title, description, url: typeof row.url === 'string' ? row.url : undefined, image: typeof row.image === 'string' && row.image ? row.image : undefined, reportedAt: typeof reportedAt === 'string' ? reportedAt : undefined, sport: String(row.sport ?? sport).toUpperCase(), ...classify(title, description) }; }).filter(article => article.title !== 'Sports update');

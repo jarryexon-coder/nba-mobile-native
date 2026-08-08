@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
-import { PYTHON_API_BASE } from '../services/apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from '../services/apiConfig';
 import { colors } from '../theme';
 
 type ViewMode = 'overview' | 'leaders' | 'strength';
@@ -16,7 +16,7 @@ const asRows = (payload: unknown, keys: string[]) => { if (Array.isArray(payload
 const numeric = (value: unknown) => { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : undefined; };
 
 async function fetchPayload(path: string) {
-  const response = await fetch(`${PYTHON_API_BASE}${path}${path.includes('?') ? '&' : '?'}_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}${path}${path.includes('?') ? '&' : '?'}_t=${Date.now()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || asRecord(payload).success === false) throw new Error(String(asRecord(payload).error ?? `NFL data is unavailable (${response.status}).`));
   return payload;

@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
-import { PYTHON_API_BASE } from '../services/apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from '../services/apiConfig';
 import { colors } from '../theme';
 
 const lenses = ['events', 'sports'] as const;
@@ -51,7 +51,7 @@ async function getMarkets(lens: Lens, sport: Sport): Promise<Market[]> {
   // The Railway endpoint returns event markets for a neutral scope and player/team
   // wager markets for the chosen sport.
   const scope = lens === 'events' ? 'markets' : sport;
-  const response = await fetch(`${PYTHON_API_BASE}/api/predictions?sport=${scope}&_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/predictions?sport=${scope}&_t=${Date.now()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || (payload as { success?: boolean }).success === false) throw new Error((payload as { error?: string }).error || `Prediction markets are unavailable (${response.status}).`);
   return rows(payload).map(toMarket);

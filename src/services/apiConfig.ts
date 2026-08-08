@@ -14,3 +14,14 @@ export const PYTHON_API_BASE = asUrl(
 );
 
 export const PROPS_API_BASE = asUrl(process.env.EXPO_PUBLIC_PROPS_API_BASE, defaultPropsApi);
+
+/** Attach the signed-in Firebase identity to requests sent to Railway. */
+export async function authenticatedFetch(input: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (firebaseConfigured) {
+    const user = getFirebaseAuth().currentUser;
+    if (user) headers.set('Authorization', `Bearer ${await user.getIdToken()}`);
+  }
+  return fetch(input, { ...init, headers });
+}
+import { firebaseConfigured, getFirebaseAuth } from './firebase';

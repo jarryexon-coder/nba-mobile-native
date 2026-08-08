@@ -1,4 +1,4 @@
-import { PYTHON_API_BASE as API_BASE } from './apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE as API_BASE } from './apiConfig';
 
 export type MLBStatMap = Record<string, number | undefined>;
 export type MLBPlayer = { id: string; name: string; team: string; position: string; games_played: number; stats: MLBStatMap; projections: MLBStatMap; model?: { version: string; batting_modifier: number; strikeout_modifier: number; statcast_metrics_available: boolean; formula: string } };
@@ -10,7 +10,7 @@ export type MLBMatchupSide = { id: string; name: string; abbreviation: string; p
 export type MLBMatchup = { id: string; date?: string; status?: string; venue?: string; away: MLBMatchupSide; home: MLBMatchupSide; projection_method: string };
 
 async function fetchData(path: string) {
-  const response = await fetch(`${API_BASE}${path}${path.includes('?') ? '&' : '?'}_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${API_BASE}${path}${path.includes('?') ? '&' : '?'}_t=${Date.now()}`);
   const payload = await response.json();
   if (!response.ok || !payload.success) throw new Error(payload.error || `MLB data is unavailable (${response.status})`);
   return payload;

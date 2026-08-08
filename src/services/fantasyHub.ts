@@ -1,4 +1,4 @@
-import { PYTHON_API_BASE } from './apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from './apiConfig';
 import { getMLBPlayers } from './mlbData';
 import { getPlayers, Player } from './playerData';
 
@@ -32,11 +32,11 @@ export async function getFantasyHubPlayers(sport: FantasySport): Promise<Player[
 
 export async function getDraftRankings(sport: FantasySport): Promise<DraftPick[]> {
   const endpoint = sport === 'nfl' || sport === 'nba' ? `/api/draft/board?sport=${sport}` : `/api/draft/rankings?sport=${sport}&limit=30`;
-  let response = await fetch(`${PYTHON_API_BASE}${endpoint}&_t=${Date.now()}`);
+  let response = await authenticatedFetch(`${PYTHON_API_BASE}${endpoint}&_t=${Date.now()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.success === false) {
     // Existing ranks remain available if a Tank01 sport feed is temporarily unavailable.
-    response = await fetch(`${PYTHON_API_BASE}/api/draft/rankings?sport=${sport}&limit=30&_t=${Date.now()}`);
+    response = await authenticatedFetch(`${PYTHON_API_BASE}/api/draft/rankings?sport=${sport}&limit=30&_t=${Date.now()}`);
     const fallback = await response.json().catch(() => ({}));
     if (!response.ok || fallback.success === false) throw new Error(fallback.error || payload.error || `Draft rankings are unavailable (${response.status}).`);
     return mapDraftRows(Array.isArray(fallback.data) ? fallback.data : []);
@@ -52,7 +52,7 @@ function mapDraftRows(rows: Record<string, unknown>[]): DraftPick[] {
 export async function getSleeperLeague(sport: FantasySport): Promise<SleeperLeague | undefined> {
   const leagueId = sleeperLeagueIds[sport];
   if (!leagueId) return undefined;
-  const response = await fetch(`${PYTHON_API_BASE}/api/sleeper/leagues/${leagueId}/overview?_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/sleeper/leagues/${leagueId}/overview?_t=${Date.now()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.success === false) throw new Error(payload.error || `Sleeper league is unavailable (${response.status}).`);
   const league = payload.league as Record<string, unknown>;

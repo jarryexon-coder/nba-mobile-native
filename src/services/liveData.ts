@@ -1,4 +1,4 @@
-import { PROPS_API_BASE, PYTHON_API_BASE } from './apiConfig';
+import { authenticatedFetch, PROPS_API_BASE, PYTHON_API_BASE } from './apiConfig';
 
 export type LiveItem = Record<string, unknown> & { id: string; title: string; subtitle: string; primary?: string; secondary?: string; badge?: string; stats: { label: string; value: string }[] };
 export type LiveFeed = { items: LiveItem[]; summary: { label: string; value: string }[]; source: string };
@@ -42,7 +42,7 @@ export async function getLiveFeed(screen: string, sport = 'nba'): Promise<LiveFe
   if (!config) throw new Error('This live data source is not configured.');
   const base = config.base === 'props' ? PROPS_API_BASE : PYTHON_API_BASE;
   const endpoint = config.endpoint(sport);
-  const response = await fetch(`${base}${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${base}${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`);
   if (!response.ok) throw new Error(`Live data is unavailable (${response.status})`);
   const payload = await response.json();
   const rows = asArray(payload);

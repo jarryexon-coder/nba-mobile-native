@@ -1,4 +1,4 @@
-import { PYTHON_API_BASE } from './apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from './apiConfig';
 import { GeneratedInsight } from './generator';
 
 export type DailyPick = {
@@ -35,7 +35,7 @@ function calibrateDailyPick(row: Record<string, unknown>, sport: string, index: 
 
 export async function getDailyPicks(sport: string): Promise<{ picks: DailyPick[]; date?: string; source: string }> {
   if (sport === 'mlb') {
-    const response = await fetch(`${PYTHON_API_BASE}/api/mlb/players?view=props&limit=30&_t=${Date.now()}`);
+    const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/mlb/players?view=props&limit=30&_t=${Date.now()}`);
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload.success === false) throw new Error(payload.error || `MLB props are unavailable (${response.status}).`);
     const rows = Array.isArray(payload.data) ? payload.data : [];
@@ -62,7 +62,7 @@ export async function getDailyPicks(sport: string): Promise<{ picks: DailyPick[]
       date: new Date().toISOString().slice(0, 10), source: String(payload.source ?? 'BallDontLie MLB player props'),
     };
   }
-  const response = await fetch(`${PYTHON_API_BASE}/api/picks?sport=${sport}&_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/picks?sport=${sport}&_t=${Date.now()}`);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.success === false) throw new Error(payload.message || payload.error || `Daily picks are unavailable (${response.status}).`);
   const data = payload.data && typeof payload.data === 'object' ? payload.data : payload;

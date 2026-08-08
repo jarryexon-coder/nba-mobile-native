@@ -1,4 +1,4 @@
-import { PROPS_API_BASE, PYTHON_API_BASE } from './apiConfig';
+import { authenticatedFetch, PROPS_API_BASE, PYTHON_API_BASE } from './apiConfig';
 
 export type Player = {
   id: string;
@@ -49,7 +49,7 @@ const playerStats = (player: Record<string, unknown>) => {
 };
 
 export async function getPlayers(sport = 'nba'): Promise<Player[]> {
-  const response = await fetch(`${PYTHON_API_BASE}/api/fantasy/players?sport=${sport}&limit=30&realtime=true`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/fantasy/players?sport=${sport}&limit=30&realtime=true`);
   if (!response.ok) throw new Error(`Player data is unavailable (${response.status})`);
   const payload = await response.json();
   const rows = Array.isArray(payload) ? payload : payload.players ?? payload.data ?? [];
@@ -70,7 +70,7 @@ export async function getPlayers(sport = 'nba'): Promise<Player[]> {
 }
 
 export async function getNFLRosterPlayers(): Promise<Player[]> {
-  const response = await fetch(`${PYTHON_API_BASE}/api/nfl/players/active?limit=5000&_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/nfl/players/active?limit=5000&_t=${Date.now()}`);
   if (!response.ok) throw new Error(`NFL roster data is unavailable (${response.status})`);
   const payload = await response.json();
   const rows = Array.isArray(payload.data) ? payload.data : [];
