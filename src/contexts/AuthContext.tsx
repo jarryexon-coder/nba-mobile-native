@@ -1,10 +1,10 @@
 import { PropsWithChildren, createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { User, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { User, createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { PYTHON_API_BASE } from '../services/apiConfig';
 import { firebaseConfigured, getFirebaseAuth } from '../services/firebase';
 
 type Profile = { email: string; displayName?: string; plan?: string; activePackages?: string[]; subscription_status?: string; isAdmin: boolean };
-type AuthValue = { user: User | null; token: string | null; profile: Profile | null; loading: boolean; configured: boolean; signIn: (email: string, password: string) => Promise<void>; logout: () => Promise<void>; deleteAccount: () => Promise<void> };
+type AuthValue = { user: User | null; token: string | null; profile: Profile | null; loading: boolean; configured: boolean; signIn: (email: string, password: string) => Promise<void>; signUp: (email: string, password: string) => Promise<void>; logout: () => Promise<void>; deleteAccount: () => Promise<void> };
 const AuthContext = createContext<AuthValue | undefined>(undefined);
 
 async function loadProfile(token: string, email: string | null): Promise<Profile> {
@@ -48,6 +48,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const value = useMemo<AuthValue>(() => ({
     user, token, profile, loading, configured: firebaseConfigured,
     signIn: async (email, password) => { await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password); },
+    signUp: async (email, password) => { await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password); },
     logout: async () => { await signOut(getFirebaseAuth()); },
     deleteAccount: async () => {
       if (!token) throw new Error('Sign in again before deleting your account.');
