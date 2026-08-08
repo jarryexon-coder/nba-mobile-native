@@ -4,6 +4,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { FeatureScreen } from './src/screens/FeatureScreen';
+import { LoginScreen } from './src/screens/LoginScreen';
 import { ToolGroupScreen } from './src/screens/ToolGroupScreen';
 import { colors } from './src/theme';
 import { AuthProvider } from './src/contexts/AuthContext';
@@ -22,7 +23,8 @@ function TabsNavigator() {
 }
 export default function App() {
   return <AuthProvider><NavigationContainer theme={{ ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } }}>
-    <StatusBar style="light"/><Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
+    <StatusBar style="light"/><Stack.Navigator initialRouteName="Login" screenOptions={{ headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Account', headerShown: false }}/>
       <Stack.Screen name="Main" component={TabsNavigator} options={{ headerShown: false }}/><Stack.Screen name="Feature" component={FeatureScreen} options={{ title: 'Sports Analytics' }}/>
     </Stack.Navigator>
   </NavigationContainer></AuthProvider>;

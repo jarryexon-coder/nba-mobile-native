@@ -24,7 +24,7 @@ import { SubscriptionScreen } from './SubscriptionScreen';
 import { LoginScreen } from './LoginScreen';
 import { SettingsScreen } from './SettingsScreen';
 
-export function FeatureScreen({ route }: any) {
+export function FeatureScreen({ route, navigation }: any) {
   const feature = features.find(item => item.id === route.params.id) ?? features[0];
   if (feature.id.startsWith('ncaaf-player-') || feature.id.startsWith('ncaab-player-')) return <NCAAPlayerScreen route={route}/>;
   if (feature.id.startsWith('mlb-')) return <MLBDataScreen route={route}/>;
@@ -42,7 +42,7 @@ export function FeatureScreen({ route }: any) {
   if (feature.id === 'sports-wire') return <SportsWireScreen/>;
   if (feature.id === 'kalshi-predictions') return <KalshiPredictionsScreen/>;
   if (feature.id === 'subscription') return <SubscriptionScreen/>;
-  if (feature.id === 'login') return <LoginScreen/>;
+  if (feature.id === 'login') return <LoginScreen navigation={navigation}/>;
   if (feature.id === 'settings') return <SettingsScreen/>;
   if (['player-props', 'player-stats', 'nfl-rosters-player-stats', 'nfl-projections', 'nfl-player-props', 'nba-rosters-player-stats', 'nba-projections', 'nba-player-props'].includes(feature.id)) return <PlayerDataScreen route={route}/>;
   if (screenEndpoints[feature.id]) return <LiveFeatureScreen route={route}/>;
