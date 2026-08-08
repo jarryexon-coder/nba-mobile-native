@@ -3,11 +3,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feature } from '../data/features';
 import { colors } from '../theme';
 
-export function FeatureCard({ feature, onPress }: { feature: Feature; onPress: () => void }) {
+export function FeatureCard({ feature, onPress, locked = false }: { feature: Feature; onPress: () => void; locked?: boolean }) {
   return <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
     <View style={[styles.icon, { backgroundColor: feature.accent }]}><MaterialIcons name={feature.icon as never} size={22} color="#fff" /></View>
     <View style={styles.copy}><Text style={styles.title}>{feature.title}</Text><Text style={styles.description}>{feature.description}</Text></View>
-    <MaterialIcons name="chevron-right" size={23} color={colors.muted} />
+    <MaterialIcons name={locked ? 'lock' : 'chevron-right'} size={locked ? 19 : 23} color={locked ? '#F2C56D' : colors.muted} />
   </Pressable>;
 }
 

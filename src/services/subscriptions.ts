@@ -21,6 +21,13 @@ export function productIdFor(plan: SubscriptionPlanId, interval: SubscriptionInt
   return productIds[plan][interval];
 }
 
+export function plansFromCustomerInfo(customerInfo: CustomerInfo): SubscriptionPlanId[] {
+  const activeProductIds = new Set(customerInfo.activeSubscriptions);
+  return (Object.keys(productIds) as SubscriptionPlanId[]).filter(plan =>
+    Object.values(productIds[plan]).some(productId => activeProductIds.has(productId)),
+  );
+}
+
 export async function configurePurchases(userId: string) {
   if (!revenueCatConfigured || !iosApiKey) throw new Error('In-app subscriptions are not configured for this build.');
   if (!configured) {

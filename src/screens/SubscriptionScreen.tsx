@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '../components/Screen';
 import { useAuth } from '../contexts/AuthContext';
-import { SubscriptionInterval, SubscriptionPlanId, loadSubscriptionPackages, manageSubscriptions, packageFor, purchaseSubscription, restoreSubscriptions, revenueCatConfigured } from '../services/subscriptions';
+import { SubscriptionInterval, SubscriptionPlanId, loadSubscriptionPackages, manageSubscriptions, packageFor, plansFromCustomerInfo, purchaseSubscription, restoreSubscriptions, revenueCatConfigured } from '../services/subscriptions';
 import { colors } from '../theme';
 
 type Plan = { id: SubscriptionPlanId; title: string; sport: string; icon: 'sports-baseball' | 'sports-football' | 'sports-basketball' | 'school' | 'auto-awesome'; color: string; features: string[] };
@@ -16,7 +16,7 @@ const plans: Plan[] = [
 ];
 
 export function SubscriptionScreen() {
-  const { user } = useAuth();
+  const { user, syncPackageAccess } = useAuth();
   const [interval, setInterval] = useState<SubscriptionInterval>('month');
   const [selected, setSelected] = useState<SubscriptionPlanId>('nba');
   const [packages, setPackages] = useState<Awaited<ReturnType<typeof loadSubscriptionPackages>>>([]);
@@ -37,11 +37,11 @@ export function SubscriptionScreen() {
     if (!user) { setError('Sign in from Settings before purchasing a package.'); return; }
     if (!selectedPackage) { setError('This App Store product is not available yet. Confirm the RevenueCat offering and product IDs.'); return; }
     setPurchasing(true); setMessage(undefined); setError(undefined);
-    try { await purchaseSubscription(selectedPackage); setMessage('Purchase confirmed. Your access will update shortly.'); await refresh(); }
+    try { const customerInfo = await purchaseSubscription(selectedPackage); syncPackageAccess(plansFromCustomerInfo(customerInfo)); setMessage('Purchase confirmed. Your package is now unlocked.'); await refresh(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Purchase could not be completed.'); }
     finally { setPurchasing(false); }
   };
-  const restore = async () => { setPurchasing(true); setError(undefined); try { await restoreSubscriptions(); setMessage('Purchases restored.'); await refresh(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to restore purchases.'); } finally { setPurchasing(false); } };
+  const restore = async () => { setPurchasing(true); setError(undefined); try { const customerInfo = await restoreSubscriptions(); syncPackageAccess(plansFromCustomerInfo(customerInfo)); setMessage('Purchases restored.'); await refresh(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to restore purchases.'); } finally { setPurchasing(false); } };
 
   const price = selectedPackage?.product.priceString ?? 'App Store price';
   return <Screen>

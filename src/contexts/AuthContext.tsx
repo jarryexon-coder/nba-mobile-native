@@ -4,7 +4,7 @@ import { PYTHON_API_BASE } from '../services/apiConfig';
 import { firebaseConfigured, getFirebaseAuth } from '../services/firebase';
 
 type Profile = { email: string; displayName?: string; plan?: string; activePackages?: string[]; subscription_status?: string; isAdmin: boolean };
-type AuthValue = { user: User | null; token: string | null; profile: Profile | null; loading: boolean; configured: boolean; signIn: (email: string, password: string) => Promise<void>; signUp: (email: string, password: string) => Promise<void>; logout: () => Promise<void>; deleteAccount: () => Promise<void> };
+type AuthValue = { user: User | null; token: string | null; profile: Profile | null; loading: boolean; configured: boolean; signIn: (email: string, password: string) => Promise<void>; signUp: (email: string, password: string) => Promise<void>; syncPackageAccess: (packages: string[]) => void; logout: () => Promise<void>; deleteAccount: () => Promise<void> };
 const AuthContext = createContext<AuthValue | undefined>(undefined);
 
 async function loadProfile(token: string, email: string | null): Promise<Profile> {
@@ -49,6 +49,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     user, token, profile, loading, configured: firebaseConfigured,
     signIn: async (email, password) => { await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password); },
     signUp: async (email, password) => { await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password); },
+    syncPackageAccess: packages => {
+      const activePackages = [...new Set(packages.map(item => item.trim().toLowerCase()).filter(Boolean))];
+      setProfile(current => ({
+        email: current?.email ?? user?.email ?? '',
+        isAdmin: current?.isAdmin ?? false,
+        ...current,
+        plan: activePackages.length === 1 ? activePackages[0] : activePackages.length ? 'multi' : 'free',
+        activePackages,
+        subscription_status: activePackages.length ? 'active' : 'inactive',
+      }));
+    },
     logout: async () => { await signOut(getFirebaseAuth()); },
     deleteAccount: async () => {
       if (!token) throw new Error('Sign in again before deleting your account.');
