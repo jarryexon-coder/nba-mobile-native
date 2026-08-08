@@ -7,17 +7,21 @@ import { FeatureScreen } from './src/screens/FeatureScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { ToolGroupScreen } from './src/screens/ToolGroupScreen';
 import { colors } from './src/theme';
-import { AuthProvider } from './src/contexts/AuthContext';
+import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+import { hasPlanAccess } from './src/services/accessControl';
 
 const Tabs = createBottomTabNavigator(); const Stack = createNativeStackNavigator();
 const tabIcons: Record<string, string> = { MLB: 'sports-baseball', NFL: 'sports-football', NBA: 'sports-basketball', NCAA: 'school', Super: 'bolt', Settings: 'settings' };
 function TabsNavigator() {
+  const { profile, loading } = useAuth();
+  const hasSuperStats = hasPlanAccess(profile, 'superstats');
+  const canUse = (plan: 'mlb' | 'nfl' | 'nba' | 'ncaa') => hasSuperStats || hasPlanAccess(profile, plan);
   return <Tabs.Navigator screenOptions={({ route }) => ({ headerShown: false, tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, height: 65, paddingTop: 5 }, tabBarLabelStyle: { fontSize: 9, fontWeight: '700' }, tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted, tabBarIcon: ({ color, size }) => <MaterialIcons name={tabIcons[route.name] as never} color={color} size={size} /> })}>
-    <Tabs.Screen name="MLB">{props => <ToolGroupScreen {...props} groupId="mlb"/>}</Tabs.Screen>
-    <Tabs.Screen name="NFL">{props => <ToolGroupScreen {...props} groupId="nfl"/>}</Tabs.Screen>
-    <Tabs.Screen name="NBA">{props => <ToolGroupScreen {...props} groupId="nba"/>}</Tabs.Screen>
-    <Tabs.Screen name="NCAA">{props => <ToolGroupScreen {...props} groupId="ncaa"/>}</Tabs.Screen>
-    <Tabs.Screen name="Super">{props => <ToolGroupScreen {...props} groupId="supercharged"/>}</Tabs.Screen>
+    {!loading && canUse('mlb') ? <Tabs.Screen name="MLB">{props => <ToolGroupScreen {...props} groupId="mlb"/>}</Tabs.Screen> : null}
+    {!loading && canUse('nfl') ? <Tabs.Screen name="NFL">{props => <ToolGroupScreen {...props} groupId="nfl"/>}</Tabs.Screen> : null}
+    {!loading && canUse('nba') ? <Tabs.Screen name="NBA">{props => <ToolGroupScreen {...props} groupId="nba"/>}</Tabs.Screen> : null}
+    {!loading && canUse('ncaa') ? <Tabs.Screen name="NCAA">{props => <ToolGroupScreen {...props} groupId="ncaa"/>}</Tabs.Screen> : null}
+    {!loading && hasSuperStats ? <Tabs.Screen name="Super">{props => <ToolGroupScreen {...props} groupId="supercharged"/>}</Tabs.Screen> : null}
     <Tabs.Screen name="Settings">{props => <ToolGroupScreen {...props} groupId="settings"/>}</Tabs.Screen>
   </Tabs.Navigator>;
 }
