@@ -3,6 +3,7 @@ import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { FeatureScreen } from './src/screens/FeatureScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { ToolGroupScreen } from './src/screens/ToolGroupScreen';
@@ -29,7 +30,12 @@ export default function App() {
   return <AuthProvider><NavigationContainer theme={{ ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } }}>
     <StatusBar style="light"/><Stack.Navigator initialRouteName="Login" screenOptions={{ headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Account', headerShown: false }}/>
-      <Stack.Screen name="Main" component={TabsNavigator} options={{ headerShown: false }}/><Stack.Screen name="Feature" component={FeatureScreen} options={{ title: 'Sports Analytics' }}/>
+      <Stack.Screen name="Main" component={TabsNavigator} options={{ headerShown: false }}/><Stack.Screen name="Feature" component={FeatureScreen} options={({ navigation }) => ({ title: 'Sports Analytics', headerBackVisible: false, headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="Return to main tabs" hitSlop={10} onPress={() => navigation.popToTop()} style={styles.mainButton}><MaterialIcons name="chevron-left" size={31} color={colors.text}/><Text style={styles.mainButtonText}>Main</Text></Pressable> })}/>
     </Stack.Navigator>
   </NavigationContainer></AuthProvider>;
 }
+
+const styles = StyleSheet.create({
+  mainButton: { flexDirection: 'row', alignItems: 'center', marginLeft: -10, paddingRight: 10 },
+  mainButtonText: { color: colors.text, fontSize: 17 },
+});
