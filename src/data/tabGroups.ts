@@ -29,6 +29,6 @@ export const tabGroups: Record<TabGroup['id'], TabGroup> = {
   },
   settings: {
     id: 'settings', title: 'Settings', subtitle: 'Search, account controls, and helpful product information.', icon: 'settings',
-    featureIds: ['login', 'search', 'settings', 'subscription', 'about', 'privacy-policy', 'tutorials'],
+    featureIds: ['login', 'search', 'settings', 'subscription', 'about', 'privacy-policy'],
   },
 };
