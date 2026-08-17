@@ -111,7 +111,7 @@ export async function getPlayerProps(sport = 'nba', force = false): Promise<Play
     const normalizedProviderSide: PlayerProp['providerSide'] = providerSide === 'over' ? 'Over' : providerSide === 'under' ? 'Under' : undefined;
     return {
       id: String(source.id ?? `prop-${index}`),
-      player: String(source.player ?? source.player_name ?? 'Unknown player'),
+      player: String(source.player ?? source.player_name ?? source.name ?? 'Unknown player'),
       team: String(source.team ?? source.team_name ?? '—'),
       market: String(source.stat ?? source.market ?? 'Points'),
       line,
@@ -126,5 +126,5 @@ export async function getPlayerProps(sport = 'nba', force = false): Promise<Play
       providerUpdatedAt: typeof source.provider_updated_at === 'string' ? source.provider_updated_at : undefined,
       projectionAvailable: source.projection_available === undefined ? projection !== undefined : Boolean(source.projection_available),
     };
-  }).filter(prop => prop.line > 0);
+  }).filter(prop => prop.line > 0 && !/^unknown player$/i.test(prop.player));
 }
