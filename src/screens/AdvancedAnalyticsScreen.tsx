@@ -28,7 +28,7 @@ function impliedProbability(odds?: number) { const price = odds ?? -110; return 
 // and source confidence are blended before calculating probability vs. live odds.
 // It deliberately does not reuse Daily Picks or PrizePicks calibration.
 function analyze(prop: PlayerProp, sport: Sport): Analysis {
-  const projection = prop.projection ?? prop.line;
+  const projection = prop.projection!;
   const scale = volatility(sport, prop.market);
   const projectionZ = (projection - prop.line) / scale;
   const suppliedDirection = prop.providerSide === 'Under' ? -1 : prop.providerSide === 'Over' ? 1 : Math.sign(projectionZ || prop.edge || 1);
@@ -47,7 +47,7 @@ function analyze(prop: PlayerProp, sport: Sport): Analysis {
 
 export function AdvancedAnalyticsScreen() {
   const [sport, setSport] = useState<Sport>('nba'); const [rows, setRows] = useState<Analysis[]>([]); const [view, setView] = useState<ViewFilter>('all'); const [search, setSearch] = useState(''); const [stat, setStat] = useState('ALL'); const [minimumConfidence, setMinimumConfidence] = useState(0); const [expanded, setExpanded] = useState<string>(); const [loading, setLoading] = useState(true); const [refreshing, setRefreshing] = useState(false); const [error, setError] = useState<string>();
-  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { setRows((await getPlayerProps(sport)).map(prop => analyze(prop, sport))); setExpanded(undefined); setStat('ALL'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load advanced analytics.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
+  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { setRows((await getPlayerProps(sport, refresh)).filter(prop => prop.projection !== undefined).map(prop => analyze(prop, sport))); setExpanded(undefined); setStat('ALL'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load advanced analytics.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
   useEffect(() => { load(); }, [load]);
   const stats = useMemo(() => Array.from(new Set(rows.map(row => row.market))).filter(Boolean), [rows]);
   const shown = useMemo(() => balanceSides(rows.filter(row => {

@@ -55,7 +55,7 @@ function buildArchitectures(props: PlayerProp[], sport: Sport) {
 
 export function ParlayArchitectScreen() {
   const [sport, setSport] = useState<Sport>('nba'); const [props, setProps] = useState<PlayerProp[]>([]); const [mode, setMode] = useState<Mode>('architectures'); const [selected, setSelected] = useState<PlayerProp[]>([]); const [expanded, setExpanded] = useState<string>(); const [loading, setLoading] = useState(true); const [refreshing, setRefreshing] = useState(false); const [error, setError] = useState<string>();
-  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { setProps(await getPlayerProps(sport)); setSelected([]); setExpanded(undefined); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load live prop markets.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
+  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { setProps((await getPlayerProps(sport, refresh)).filter(prop => prop.projection !== undefined)); setSelected([]); setExpanded(undefined); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load live prop markets.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
   useEffect(() => { load(); }, [load]);
   const architectures = useMemo(() => buildArchitectures(props, sport), [props, sport]);
   const custom = useMemo(() => assess(selected, selected.length <= 2 ? 'Low' : selected.length <= 3 ? 'Medium' : 'High', 'Your custom architecture', 'Your build uses the selected live legs. Team concentration and extra legs reduce the combined confidence.'), [selected]);

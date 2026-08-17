@@ -42,7 +42,7 @@ function marketScale(sport: Sport, market: string) {
 // bounded market edge rather than reusing the daily-selection score.
 function calibrateProp(prop: PlayerProp, sport: Sport): ResearchProp {
   const line = prop.line;
-  const providerProjection = prop.projection ?? line;
+  const providerProjection = prop.projection!;
   const projection = line + (providerProjection - line) * .82;
   const difference = projection - line;
   const projectionEdge = 12 * Math.tanh(difference / marketScale(sport, prop.market));
@@ -80,8 +80,8 @@ export function PrizePicksScreen() {
     refresh ? setRefreshing(true) : setLoading(true);
     setError(undefined);
     try {
-      const result = await getPlayerProps(sport);
-      setProps(result.map(prop => calibrateProp(prop, sport)));
+      const result = await getPlayerProps(sport, refresh);
+      setProps(result.filter(prop => prop.projection !== undefined).map(prop => calibrateProp(prop, sport)));
       setGenerated([]);
       setStat('ALL');
     } catch (cause) {

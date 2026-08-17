@@ -47,7 +47,7 @@ export function AIParlaySuggestionsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string>();
-  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { setProps(await getPlayerProps(sport)); setExpanded(undefined); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load the live prop board.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
+  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { setProps((await getPlayerProps(sport, refresh)).filter(prop => prop.projection !== undefined)); setExpanded(undefined); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load the live prop board.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
   useEffect(() => { load(); }, [load]);
   const combos = useMemo(() => buildCombos(props, sport), [props, sport]);
   const visible = useMemo(() => combos.filter(combo => (strategy === 'all' || combo.strategy === strategy) && combo.confidence >= minimumConfidence).sort((left, right) => right.confidence - left.confidence || right.edge - left.edge), [combos, minimumConfidence, strategy]);

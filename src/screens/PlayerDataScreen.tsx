@@ -9,11 +9,16 @@ import { colors } from '../theme';
 type Mode = 'stats' | 'props' | 'fantasy';
 const titles: Record<Mode, { eyebrow: string; title: string; description: string }> = {
   stats: { eyebrow: 'LIVE PLAYER DATA', title: 'Player statistics', description: 'Current performance and model projections from the web data service.' },
-  props: { eyebrow: 'PROP BOARD', title: 'Player props', description: 'Live lines paired with projections and calculated edge.' },
+  props: { eyebrow: 'PROP BOARD', title: 'Player props', description: 'Verified live lines. Projections appear only when a current projection provider is available.' },
   fantasy: { eyebrow: 'FANTASY HUB', title: 'Projections', description: 'Live player performance and projected fantasy output.' },
 };
 const display = (value?: number, suffix = '') => value === undefined ? '—' : `${value % 1 ? value.toFixed(1) : value}${suffix}`;
 const marketName = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+const updatedLabel = (value?: string) => {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : `Provider updated ${date.toLocaleString()}`;
+};
 
 export function PlayerDataScreen({ route }: any) {
   const id = route.params.id as string;
@@ -34,7 +39,7 @@ export function PlayerDataScreen({ route }: any) {
     refresh ? setRefreshing(true) : setLoading(true);
     setError(undefined);
     try {
-      if (mode === 'props') setProps(await getPlayerProps(sport));
+      if (mode === 'props') setProps(await getPlayerProps(sport, refresh));
       else if (id === 'nfl-rosters-player-stats') setPlayers(await getNFLRosterPlayers());
       else setPlayers(await getPlayers(sport));
     } catch (cause) {
@@ -51,7 +56,7 @@ export function PlayerDataScreen({ route }: any) {
   return <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.primary} />}>
     <View style={styles.header}><Text style={styles.eyebrow}>{copy.eyebrow}</Text><Text style={styles.heading}>{copy.title}</Text><Text style={styles.description}>{copy.description}</Text></View>
     {!sportLocked && <View style={styles.sportTabs}>{(['nba', 'nfl'] as const).map(option => <Pressable key={option} onPress={() => setSport(option)} style={[styles.sportTab, sport === option && styles.sportTabSelected]}><Text style={[styles.sportTabText, sport === option && styles.sportTabTextSelected]}>{option.toUpperCase()}</Text></Pressable>)}</View>}
-    <View style={styles.status}><View style={styles.liveDot}/><Text style={styles.statusText}>Live API feed</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={22}/></Pressable></View>
+    <View style={styles.status}><View style={styles.liveDot}/><Text style={styles.statusText}>{mode === 'props' ? 'Verified provider line feed · tap to refresh' : 'Live API feed'}</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={22}/></Pressable></View>
     {generatorSurface && <Pressable style={styles.generate} onPress={generate} disabled={generating}><MaterialIcons name="auto-awesome" size={18} color="#fff"/><Text style={styles.generateText}>{generating ? 'Generating…' : 'Generate new insights'}</Text></Pressable>}
     {generationError && <Text style={styles.generationError}>{generationError}</Text>}
     {!!generated.length && <View style={styles.generated}><Text style={styles.generatedTitle}>GENERATED FROM CURRENT SEASON DATA</Text>{generated.map(item => <View key={item.id} style={styles.generatedCard}><View><Text style={styles.playerName}>{item.player}</Text><Text style={styles.team}>{item.team} · {marketName(item.market)}</Text></View><View style={styles.generatedValues}><Text style={styles.projected}>{display(item.projection)}</Text><Text style={styles.team}>Line {display(item.line)} · {item.confidence}%</Text></View></View>)}</View>}
@@ -71,7 +76,7 @@ function PropCards({ props }: { props: PlayerProp[] }) {
   if (!props.length) return <Empty label="No player props are available right now."/>;
   return <View style={styles.list}>{props.slice(0, 20).map(prop => <View key={prop.id} style={styles.propCard}>
     <View style={styles.propTop}><View><Text style={styles.playerName}>{prop.player}</Text><Text style={styles.team}>{prop.team}{prop.game ? ` · ${prop.game}` : ''}</Text></View>{prop.edge !== undefined && <View style={styles.edge}><Text style={styles.edgeText}>{prop.edge >= 0 ? '+' : ''}{prop.edge.toFixed(1)}% edge</Text></View>}</View>
-    <Text style={styles.market}>{marketName(prop.market)}</Text><View style={styles.propNumbers}><View><Text style={styles.numberLabel}>LINE</Text><Text style={styles.line}>{display(prop.line)}</Text></View><MaterialIcons name="trending-up" color={colors.primary} size={23}/><View><Text style={styles.numberLabel}>PROJECTION</Text><Text style={styles.projected}>{display(prop.projection)}</Text></View>{prop.odds !== undefined && <Text style={styles.odds}>{prop.odds > 0 ? '+' : ''}{prop.odds}</Text>}</View>
+    <Text style={styles.market}>{marketName(prop.market)}{prop.bookmaker ? ` · ${prop.bookmaker}` : ''}</Text><View style={styles.propNumbers}><View><Text style={styles.numberLabel}>LINE</Text><Text style={styles.line}>{display(prop.line)}</Text></View><MaterialIcons name="trending-up" color={colors.primary} size={23}/><View><Text style={styles.numberLabel}>PROJECTION</Text><Text style={styles.projected}>{prop.projectionAvailable === false ? '—' : display(prop.projection)}</Text></View>{prop.odds !== undefined && <Text style={styles.odds}>{prop.odds > 0 ? '+' : ''}{prop.odds}</Text>}</View>{updatedLabel(prop.providerUpdatedAt) && <Text style={styles.team}>{updatedLabel(prop.providerUpdatedAt)}</Text>}
   </View>)}</View>;
 }
 function Stat({ label, value }: { label: string; value: string }) { return <View><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>; }

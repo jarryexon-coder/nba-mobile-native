@@ -34,7 +34,7 @@ export function SameGameParlayScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string>();
-  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { const result = await getPlayerProps(sport); const groups = groupGames(result); setProps(result); setGame(groups[0]?.key); setSelected([]); setStat('ALL'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load same-game prop markets.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
+  const load = useCallback(async (refresh = false) => { refresh ? setRefreshing(true) : setLoading(true); setError(undefined); try { const result = (await getPlayerProps(sport, refresh)).filter(prop => prop.projection !== undefined); const groups = groupGames(result); setProps(result); setGame(groups[0]?.key); setSelected([]); setStat('ALL'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load same-game prop markets.'); } finally { setLoading(false); setRefreshing(false); } }, [sport]);
   useEffect(() => { load(); }, [load]);
   const games = useMemo(() => groupGames(props), [props]);
   const selectedGame = games.find(item => item.key === game);

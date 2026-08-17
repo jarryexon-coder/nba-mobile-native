@@ -23,6 +23,9 @@ export type PlayerProp = {
   edge?: number;
   providerConfidence?: number;
   providerSide?: 'Over' | 'Under';
+  bookmaker?: string;
+  providerUpdatedAt?: string;
+  projectionAvailable?: boolean;
 };
 
 const numberValue = (value: unknown): number | undefined => {
@@ -86,10 +89,17 @@ export async function getNFLRosterPlayers(): Promise<Player[]> {
   });
 }
 
-export async function getPlayerProps(sport = 'nba'): Promise<PlayerProp[]> {
-  const response = await fetch(`${PROPS_API_BASE}/api/prizepicks/selections?sport=${sport}&_t=${Date.now()}`);
-  if (!response.ok) throw new Error(`Prop data is unavailable (${response.status})`);
+export async function getPlayerProps(sport = 'nba', force = false): Promise<PlayerProp[]> {
+  const endpoint = sport === 'mlb'
+    ? `${PYTHON_API_BASE}/api/mlb/players?view=props&limit=50&force=${force ? 'true' : 'false'}&_t=${Date.now()}`
+    : `${PYTHON_API_BASE}/api/live-props?sport=${sport}&force=${force ? 'true' : 'false'}&_t=${Date.now()}`;
+  const response = await authenticatedFetch(endpoint);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || `Live prop data is unavailable (${response.status})`);
+  }
   const payload = await response.json();
+  if (!payload.success) throw new Error(payload.error || 'Live prop data is unavailable.');
   const rows = payload.selections ?? payload.props ?? payload.data ?? [];
   if (!Array.isArray(rows)) return [];
   return rows.map((item: unknown, index: number) => {
@@ -112,6 +122,9 @@ export async function getPlayerProps(sport = 'nba'): Promise<PlayerProp[]> {
       edge: edge === undefined ? (projection === undefined || !line ? undefined : ((projection - line) / line) * 100) : (Math.abs(edge) <= 1 ? edge * 100 : edge),
       providerConfidence: numberValue(source.confidence),
       providerSide: normalizedProviderSide,
+      bookmaker: typeof source.bookmaker === 'string' ? source.bookmaker : undefined,
+      providerUpdatedAt: typeof source.provider_updated_at === 'string' ? source.provider_updated_at : undefined,
+      projectionAvailable: source.projection_available === undefined ? projection !== undefined : Boolean(source.projection_available),
     };
   }).filter(prop => prop.line > 0);
 }
