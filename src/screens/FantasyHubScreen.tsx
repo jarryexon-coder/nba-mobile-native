@@ -11,6 +11,7 @@ const sports: { id: FantasySport; label: string; icon: 'sports-basketball' | 'sp
 ];
 const number = (value?: number) => value === undefined ? '—' : value % 1 ? value.toFixed(1) : String(value);
 const valueScore = (player: DraftPick) => player.value ?? ((player.projection ?? 0) / Math.max(player.salary ?? 1, 1));
+const playerKey = (player: Pick<Player, 'name' | 'team'>) => `${player.name.trim().toLowerCase()}|${player.team.trim().toLowerCase()}`;
 
 export function FantasyHubScreen() {
   const [sport, setSport] = useState<FantasySport>('nba');
@@ -40,7 +41,10 @@ export function FantasyHubScreen() {
   const positions = useMemo(() => Array.from(new Set(draft.map(player => player.position).filter(position => position && position !== '—'))).sort(), [draft]);
   const pool = useMemo(() => draft.filter(player => draftPosition === 'ALL' || player.position === draftPosition), [draft, draftPosition]);
   const topProjections = useMemo(() => [...pool].sort((a, b) => (b.projection ?? 0) - (a.projection ?? 0)).slice(0, 5), [pool]);
-  const bestValues = useMemo(() => [...pool].sort((a, b) => valueScore(b) - valueScore(a)).slice(0, 5), [pool]);
+  const bestValues = useMemo(() => {
+    const projectedKeys = new Set(topProjections.map(playerKey));
+    return [...pool].filter(player => !projectedKeys.has(playerKey(player))).sort((a, b) => valueScore(b) - valueScore(a)).slice(0, 5);
+  }, [pool, topProjections]);
   const normalizedPick = Math.max(1, Number.parseInt(pickNumber, 10) || 1);
 
   return <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.primary} />}>
@@ -55,7 +59,7 @@ export function FantasyHubScreen() {
       {!!draft.length && <View style={styles.section}>
         <Text style={styles.sectionTitle}>DRAFT ASSISTANT</Text>
         <View style={styles.modeRow}>{(['snake', 'turn'] as const).map(mode => <Pressable key={mode} onPress={() => setDraftMode(mode)} style={[styles.mode, draftMode === mode && styles.activeMode]}><Text style={[styles.modeText, draftMode === mode && styles.activeModeText]}>{mode === 'snake' ? '🐍 Snake' : '🔄 Turn'}</Text></Pressable>)}<View style={styles.pickBox}><Text style={styles.pickLabel}>PICK</Text><TextInput value={pickNumber} onChangeText={setPickNumber} keyboardType="number-pad" maxLength={3} style={styles.pickInput} /></View></View>
-        <Text style={styles.draftContext}>{draftMode === 'snake' ? 'Snake draft' : 'Turn draft'} · Pick #{normalizedPick} · Choose a position to see the best five targets.</Text>
+        <Text style={styles.draftContext}>{draftMode === 'snake' ? 'Snake draft' : 'Turn draft'} · Pick #{normalizedPick} · Distinct targets are shown only once across recommendations.</Text>
         <View style={styles.positionRow}><Pressable onPress={() => setDraftPosition('ALL')} style={[styles.position, draftPosition === 'ALL' && styles.activePosition]}><Text style={[styles.positionText, draftPosition === 'ALL' && styles.activePositionText]}>ALL</Text></Pressable>{positions.map(position => <Pressable key={position} onPress={() => setDraftPosition(position)} style={[styles.position, draftPosition === position && styles.activePosition]}><Text style={[styles.positionText, draftPosition === position && styles.activePositionText]}>{position}</Text></Pressable>)}</View>
         <DraftList title={`TOP 5 PROJECTED · ${draftPosition}`} players={topProjections} metric="projection" />
         <DraftList title={`TOP 5 VALUE · ${draftPosition}`} players={bestValues} metric="value" />

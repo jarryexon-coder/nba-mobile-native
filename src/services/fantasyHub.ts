@@ -16,6 +16,8 @@ export type SleeperLeague = {
   rosters: { id: string; owner: string; playerCount: number; starterCount: number; wins: number; losses: number }[];
 };
 
+const playerKey = (name: string, team: string) => `${name.trim().toLowerCase()}|${team.trim().toLowerCase()}`;
+
 // Set these to the canonical IDs from sleeper.com/leagues/<league-id>, not /i/<invite-code>.
 const sleeperLeagueIds: Partial<Record<FantasySport, string>> = {
   nfl: '1389886438803243008',
@@ -46,7 +48,16 @@ export async function getDraftRankings(sport: FantasySport): Promise<DraftPick[]
 }
 
 function mapDraftRows(rows: Record<string, unknown>[]): DraftPick[] {
-  return rows.map((item, index) => ({ id: `${String(item.playerId ?? item.id ?? 'draft-player')}-${index}`, name: String(item.name ?? 'Unknown player'), team: String(item.team ?? '—'), position: String(item.position ?? '—'), projection: Number(item.projectedPoints ?? item.projection) || undefined, salary: Number(item.salary) || undefined, value: Number(item.valueScore ?? item.value) || undefined, rank: Number(item.expertRank ?? item.rank) || index + 1, adp: Number(item.adp ?? item.overallADP) || undefined, positionAdp: typeof item.positionAdp === 'string' ? item.positionAdp : typeof item.posADP === 'string' ? item.posADP : undefined, depthPosition: typeof item.depthPosition === 'string' ? item.depthPosition : undefined, salarySource: typeof item.salarySource === 'string' ? item.salarySource : undefined, projectionSource: typeof item.projectionSource === 'string' ? item.projectionSource : undefined }));
+  const unique = new Map<string, DraftPick>();
+  rows.forEach((item, index) => {
+    const name = String(item.name ?? 'Unknown player');
+    const team = String(item.team ?? '—');
+    const pick: DraftPick = { id: String(item.playerId ?? item.id ?? playerKey(name, team)), name, team, position: String(item.position ?? '—'), projection: Number(item.projectedPoints ?? item.projection) || undefined, salary: Number(item.salary) || undefined, value: Number(item.valueScore ?? item.value) || undefined, rank: Number(item.expertRank ?? item.rank) || index + 1, adp: Number(item.adp ?? item.overallADP) || undefined, positionAdp: typeof item.positionAdp === 'string' ? item.positionAdp : typeof item.posADP === 'string' ? item.posADP : undefined, depthPosition: typeof item.depthPosition === 'string' ? item.depthPosition : undefined, salarySource: typeof item.salarySource === 'string' ? item.salarySource : undefined, projectionSource: typeof item.projectionSource === 'string' ? item.projectionSource : undefined };
+    const key = playerKey(name, team);
+    const existing = unique.get(key);
+    if (!existing || (pick.projection ?? 0) > (existing.projection ?? 0) || ((pick.projection ?? 0) === (existing.projection ?? 0) && (pick.rank ?? Infinity) < (existing.rank ?? Infinity))) unique.set(key, pick);
+  });
+  return [...unique.values()];
 }
 
 export async function getSleeperLeague(sport: FantasySport): Promise<SleeperLeague | undefined> {
