@@ -1,4 +1,4 @@
-import { authenticatedFetch, PROPS_API_BASE, PYTHON_API_BASE } from './apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from './apiConfig';
 
 export type Player = {
   id: string;
@@ -90,9 +90,7 @@ export async function getNFLRosterPlayers(): Promise<Player[]> {
 }
 
 export async function getPlayerProps(sport = 'nba', force = false): Promise<PlayerProp[]> {
-  const endpoint = sport === 'mlb'
-    ? `${PYTHON_API_BASE}/api/mlb/players?view=props&limit=50&force=${force ? 'true' : 'false'}&_t=${Date.now()}`
-    : `${PYTHON_API_BASE}/api/live-props?sport=${sport}&force=${force ? 'true' : 'false'}&_t=${Date.now()}`;
+  const endpoint = `${PYTHON_API_BASE}/api/live-props?sport=${sport}&force=${force ? 'true' : 'false'}&_t=${Date.now()}`;
   const response = await authenticatedFetch(endpoint);
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));

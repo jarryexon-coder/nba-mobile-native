@@ -22,8 +22,19 @@ export async function getMLBPlayers(view: 'stats' | 'projections', force = false
 }
 
 export async function getMLBProps(force = false): Promise<{ data: MLBProp[]; message?: string }> {
-  const payload = await fetchData('/api/mlb/players?view=props&limit=50', force);
-  return { data: Array.isArray(payload.data) ? payload.data : [], message: payload.message };
+  const payload = await fetchData('/api/live-props?sport=mlb', force);
+  const rows = Array.isArray(payload.data) ? payload.data as Record<string, unknown>[] : [];
+  return {
+    data: rows.map((row, index) => ({
+      id: String(row.id ?? `mlb-prop-${index}`), name: String(row.player ?? row.name ?? 'Unknown player'), team: String(row.team ?? ''),
+      market: String(row.market ?? 'MLB prop'), line: typeof row.line === 'number' ? row.line : Number(row.line) || undefined,
+      projection: typeof row.projection === 'number' ? row.projection : Number(row.projection) || undefined,
+      edge: typeof row.edge === 'number' ? row.edge : Number(row.edge) || undefined, odds: typeof row.odds === 'number' || typeof row.odds === 'string' ? row.odds : undefined,
+      game_id: typeof row.game_id === 'string' ? row.game_id : undefined, game: typeof row.game === 'string' ? row.game : undefined,
+      date: typeof row.commence_time === 'string' ? row.commence_time : undefined,
+    })),
+    message: payload.message,
+  };
 }
 
 export async function getMLBTeams(force = false): Promise<MLBTeam[]> {
