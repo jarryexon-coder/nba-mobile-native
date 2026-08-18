@@ -2,21 +2,36 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
-import { DailyPick, getDailyPicks } from '../services/dailyPicks';
+import { getPlayerProps, PlayerProp } from '../services/playerData';
 import { colors } from '../theme';
 
 const sports = ['nba', 'nfl', 'mlb'] as const;
 type Sport = (typeof sports)[number];
 type Filter = 'all' | 'pending' | 'tracked';
+type Prediction = { id: string; player: string; team: string; sport: string; stat: string; line: number; projection: number; confidence: number; edge: number; type: 'Over' | 'Under'; analysis: string; source: string; position?: string };
 
 const number = (value?: number, suffix = '') => value === undefined || !Number.isFinite(value)
   ? '—' : `${Math.abs(value % 1) < .001 ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
+const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
+const asPrediction = (prop: PlayerProp, sport: Sport): Prediction => {
+  const projection = prop.projection!;
+  const rawEdge = prop.edge ?? ((projection - prop.line) / prop.line) * 100;
+  const edge = clamp(rawEdge, -25, 25);
+  const type: 'Over' | 'Under' = edge >= 0 ? 'Over' : 'Under';
+  const confidence = Math.round(clamp(54 + Math.abs(edge) * 1.5 + (prop.odds !== undefined ? 2 : 0), 54, 92));
+  return {
+    id: prop.id, player: prop.player, team: prop.team || '—', sport: sport.toUpperCase(), stat: prop.market,
+    line: prop.line, projection, confidence, edge, type,
+    analysis: `Current provider projection ${projection.toFixed(1)} compared with the posted ${prop.line.toFixed(1)} line.`,
+    source: sport === 'mlb' ? 'The Odds API line + BallDontLie projection' : 'The Odds API line + Tank01 projection',
+  };
+};
 
 export function PredictionsOutcomeScreen() {
   const [sport, setSport] = useState<Sport>('nba');
-  const [picks, setPicks] = useState<DailyPick[]>([]);
+  const [picks, setPicks] = useState<Prediction[]>([]);
   const [date, setDate] = useState<string>();
-  const [source, setSource] = useState('Railway prediction model');
+  const [source, setSource] = useState('Live line comparison');
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [tracked, setTracked] = useState<string[]>([]);
@@ -29,10 +44,10 @@ export function PredictionsOutcomeScreen() {
     refresh ? setRefreshing(true) : setLoading(true);
     setError(undefined);
     try {
-      const result = await getDailyPicks(sport);
-      setPicks(result.picks);
-      setDate(result.date);
-      setSource(result.source);
+      const rows = await getPlayerProps(sport, refresh);
+      setPicks(rows.filter(prop => prop.projection !== undefined).map(prop => asPrediction(prop, sport)));
+      setDate(new Date().toISOString().slice(0, 10));
+      setSource(sport === 'mlb' ? 'The Odds API lines + BallDontLie projections' : 'The Odds API lines + Tank01 projections');
       setExpanded(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load prediction outcomes.');
@@ -76,7 +91,7 @@ export function PredictionsOutcomeScreen() {
 
 function Summary({ value, label }: { value: string; label: string }) { return <View style={styles.summaryItem}><Text style={styles.summaryValue}>{value}</Text><Text style={styles.summaryLabel}>{label}</Text></View>; }
 
-function PredictionCard({ pick, tracked, expanded, onToggleTrack, onToggleDetail }: { pick: DailyPick; tracked: boolean; expanded: boolean; onToggleTrack: () => void; onToggleDetail: () => void }) {
+function PredictionCard({ pick, tracked, expanded, onToggleTrack, onToggleDetail }: { pick: Prediction; tracked: boolean; expanded: boolean; onToggleTrack: () => void; onToggleDetail: () => void }) {
   const positive = (pick.edge ?? 0) >= 0;
   const selection = pick.type ?? (positive ? 'Over' : 'Under');
   return <View style={[styles.card, { borderLeftColor: positive ? '#52D5A1' : '#FF8190' }]}>
