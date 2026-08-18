@@ -1,4 +1,4 @@
-import { authenticatedFetch, PROPS_API_BASE, PYTHON_API_BASE } from './apiConfig';
+import { authenticatedFetch, PYTHON_API_BASE } from './apiConfig';
 
 export type LiveItem = Record<string, unknown> & { id: string; title: string; subtitle: string; primary?: string; secondary?: string; badge?: string; stats: { label: string; value: string }[] };
 export type LiveFeed = { items: LiveItem[]; summary: { label: string; value: string }[]; source: string };
@@ -22,8 +22,8 @@ export const screenEndpoints: Record<string, { endpoint: (sport: string) => stri
   'daily-picks': { endpoint: sport => `/api/picks?sport=${sport}`, kind: 'picks' },
   'analytics-dashboard': { endpoint: sport => `/api/analytics?sport=${sport}`, kind: 'analysis' },
   'historical-analytics': { endpoint: sport => `/api/analytics?sport=${sport}`, kind: 'analysis' },
-  'nba-dashboard': { endpoint: sport => `/api/fantasy/players?sport=${sport}&limit=20&realtime=true`, kind: 'players' },
-  'nfl-dashboard': { endpoint: sport => sport === 'nfl' ? '/api/insights/nfl/player-stats?limit=50' : `/api/fantasy/players?sport=${sport}&limit=20&realtime=true`, kind: 'players' },
+  'nba-dashboard': { endpoint: () => '/api/fantasy/players?sport=nba&limit=20&realtime=true', kind: 'players' },
+  'nfl-dashboard': { endpoint: () => '/api/insights/nfl/player-stats?limit=50', kind: 'players' },
   'nfl-daily-matchups': { endpoint: () => '/api/nfl/games', kind: 'games' },
   'nfl-team-stats': { endpoint: () => '/api/nfl/standings', kind: 'teams' },
   'nba-daily-matchups': { endpoint: () => '/api/odds/games?sport=nba', kind: 'games' },
@@ -40,9 +40,8 @@ export const screenEndpoints: Record<string, { endpoint: (sport: string) => stri
 export async function getLiveFeed(screen: string, sport = 'nba'): Promise<LiveFeed> {
   const config = screenEndpoints[screen];
   if (!config) throw new Error('This live data source is not configured.');
-  const base = config.base === 'props' ? PROPS_API_BASE : PYTHON_API_BASE;
   const endpoint = config.endpoint(sport);
-  const response = await authenticatedFetch(`${base}${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`);
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`);
   if (!response.ok) throw new Error(`Live data is unavailable (${response.status})`);
   const payload = await response.json();
   const rows = asArray(payload);

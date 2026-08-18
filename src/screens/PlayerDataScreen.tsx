@@ -66,7 +66,7 @@ export function PlayerDataScreen({ route }: any) {
 }
 
 function PlayerCards({ players, fantasy, sport }: { players: Player[]; fantasy: boolean; sport: 'nba' | 'nfl' }) {
-  if (!players.length) return <Empty label="No player data is available right now."/>;
+  if (!players.length) return <Empty label={sport === 'nba' ? 'NBA regular-season data is not active right now. Current player projections return when the next NBA slate is posted.' : 'No NFL player data is available right now.'}/>;
   return <View style={styles.list}>{players.slice(0, 12).map(player => <View key={player.id} style={styles.playerCard}>
     <View style={styles.avatar}><Text style={styles.avatarText}>{player.name.slice(0, 1)}</Text></View><View style={styles.playerCopy}><Text style={styles.playerName}>{player.name}</Text><Text style={styles.team}>{player.team}{player.position ? ` · ${player.position}` : ''}</Text><View style={styles.statRow}>{sport === 'nfl' ? <><Stat label="PASS" value={display(player.stats.passingYards)}/><Stat label="RUSH" value={display(player.stats.rushingYards)}/><Stat label="REC" value={display(player.stats.receivingYards)}/></> : <><Stat label="PTS" value={display(player.stats.points)}/><Stat label="REB" value={display(player.stats.rebounds)}/><Stat label="AST" value={display(player.stats.assists)}/></>}</View></View>
     <View style={styles.projection}><Text style={styles.projectionValue}>{display(fantasy ? player.fantasyPoints ?? player.projection : player.projection)}</Text><Text style={styles.projectionLabel}>{fantasy ? 'FPTS' : 'PROJ'}</Text></View>

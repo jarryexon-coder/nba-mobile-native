@@ -52,6 +52,9 @@ const playerStats = (player: Record<string, unknown>) => {
 };
 
 export async function getPlayers(sport = 'nba'): Promise<Player[]> {
+  const month = new Date().getUTCMonth();
+  if (sport === 'nba' && month >= 4 && month <= 8) return [];
+  if (sport === 'nfl') return getNFLDraftPlayers();
   const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/fantasy/players?sport=${sport}&limit=30&realtime=true`);
   if (!response.ok) throw new Error(`Player data is unavailable (${response.status})`);
   const payload = await response.json();
@@ -65,11 +68,33 @@ export async function getPlayers(sport = 'nba'): Promise<Player[]> {
       name: String(source.name ?? source.player ?? source.player_name ?? 'Unknown player'),
       team: String(source.team ?? source.team_name ?? '—'),
       position: String(source.position ?? source.pos ?? ''),
-      projection: numberValue(source.projection ?? source.projFP ?? source.projected_points),
+      projection: numberValue(source.projection ?? source.projFP ?? source.projected_points ?? source.projectedPoints),
       fantasyPoints: numberValue(source.fantasy_points ?? source.fantasyPoints ?? source.avg_fantasy_points),
       stats: Object.fromEntries(Object.entries(stats).filter(([, value]) => value !== undefined)) as Record<string, number>,
     };
   });
+}
+
+async function getNFLDraftPlayers(): Promise<Player[]> {
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/draft/board?sport=nfl&limit=80&_t=${Date.now()}`);
+  if (!response.ok) throw new Error(`NFL player data is unavailable (${response.status})`);
+  const payload = await response.json();
+  const rows = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.players) ? payload.players : [];
+  if (!Array.isArray(rows)) return [];
+  return rows.map((item: unknown, index: number) => {
+    const source = objectValue(item);
+    const stats = playerStats(source);
+    const projected = numberValue(source.projectedPoints ?? source.projected_points ?? source.projection);
+    return {
+      id: String(source.id ?? source.player_id ?? source.name ?? index),
+      name: String(source.name ?? source.player_name ?? 'Unknown player'),
+      team: String(source.team ?? '—'),
+      position: String(source.position ?? source.pos ?? ''),
+      projection: projected,
+      fantasyPoints: projected,
+      stats: Object.fromEntries(Object.entries(stats).filter(([, value]) => value !== undefined)) as Record<string, number>,
+    };
+  }).filter(player => player.name !== 'Unknown player');
 }
 
 export async function getNFLRosterPlayers(): Promise<Player[]> {
