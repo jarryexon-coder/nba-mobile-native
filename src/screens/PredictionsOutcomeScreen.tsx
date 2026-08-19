@@ -14,16 +14,28 @@ type Prediction = { id: string; player: string; team: string; sport: string; sta
 const number = (value?: number, suffix = '') => value === undefined || !Number.isFinite(value)
   ? '—' : `${Math.abs(value % 1) < .001 ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
+const impliedProbability = (odds?: number) => odds === undefined ? .5 : odds > 0 ? 100 / (odds + 100) : Math.abs(odds) / (Math.abs(odds) + 100);
+const marketScale = (sport: Sport, value: string) => {
+  const market = value.toLowerCase();
+  if (sport === 'mlb') return market.includes('home run') ? .18 : market.includes('strikeout') ? 1.2 : market.includes('total base') ? .7 : .45;
+  if (sport === 'nfl') return market.includes('yard') ? 18 : market.includes('reception') ? 1.4 : 1.5;
+  return market.includes('point') ? 4.5 : market.includes('rebound') ? 2.2 : market.includes('assist') ? 1.8 : 1.5;
+};
 const asPrediction = (prop: PlayerProp, sport: Sport): Prediction => {
-  const projection = prop.projection!;
-  const rawEdge = prop.edge ?? ((projection - prop.line) / prop.line) * 100;
-  const edge = clamp(rawEdge, -25, 25);
+  const providerProjection = prop.projection!;
+  const projection = prop.line + (providerProjection - prop.line) * .86;
+  const rawEdge = prop.edge ?? ((providerProjection - prop.line) / prop.line) * 100;
+  const projectionSignal = 11 * Math.tanh(((projection - prop.line) / marketScale(sport, prop.market)) * .32);
+  const providerSignal = 7 * Math.tanh(rawEdge / 28);
+  const edge = clamp(projectionSignal * .72 + providerSignal * .28, -16, 16);
   const type: 'Over' | 'Under' = edge >= 0 ? 'Over' : 'Under';
-  const confidence = Math.round(clamp(54 + Math.abs(edge) * 1.5 + (prop.odds !== undefined ? 2 : 0), 54, 92));
+  const selectedOdds = type === 'Over' ? prop.overOdds ?? prop.odds : prop.underOdds ?? prop.odds;
+  const priceSignal = clamp((impliedProbability(selectedOdds) - .5) * 12, -3, 4);
+  const confidence = Math.round(clamp(51 + Math.abs(edge) * 1.45 + priceSignal, 52, 90));
   return {
     id: prop.id, player: prop.player, team: prop.team || '—', sport: sport.toUpperCase(), stat: prop.market,
     line: prop.line, projection, confidence, edge, type,
-    analysis: `Current provider projection ${projection.toFixed(1)} compared with the posted ${prop.line.toFixed(1)} line.`,
+    analysis: `Calibrated projection ${projection.toFixed(1)} compared with the posted ${prop.line.toFixed(1)} line and selected-side price.`,
     source: sport === 'mlb' ? 'The Odds API line + BallDontLie projection' : 'The Odds API line + Tank01 projection',
   };
 };
@@ -46,7 +58,13 @@ export function PredictionsOutcomeScreen() {
     setError(undefined);
     try {
       const rows = await getPlayerProps(sport, refresh);
-      setPicks(rows.filter(prop => prop.projection !== undefined).map(prop => asPrediction(prop, sport)));
+      const unique = new Map<string, Prediction>();
+      rows.filter(prop => prop.projection !== undefined).map(prop => asPrediction(prop, sport)).forEach(pick => {
+        const key = `${pick.player.toLowerCase()}|${pick.stat.toLowerCase()}|${pick.team.toLowerCase()}`;
+        const existing = unique.get(key);
+        if (!existing || Math.abs(pick.edge) > Math.abs(existing.edge)) unique.set(key, pick);
+      });
+      setPicks([...unique.values()]);
       setDate(new Date().toISOString().slice(0, 10));
       setSource(sport === 'mlb' ? 'The Odds API lines + BallDontLie projections' : 'The Odds API lines + Tank01 projections');
       setExpanded(undefined);
