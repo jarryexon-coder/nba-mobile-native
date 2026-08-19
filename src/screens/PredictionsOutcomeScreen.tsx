@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
+import { ProjectionBars, SignalSplit } from '../components/DataVisuals';
 import { getPlayerProps, PlayerProp } from '../services/playerData';
 import { colors } from '../theme';
 
@@ -82,6 +83,7 @@ export function PredictionsOutcomeScreen() {
 
     <View style={styles.tabs}>{sports.map(option => <Pressable key={option} onPress={() => setSport(option)} style={[styles.tab, sport === option && styles.activeTab]}><Text style={[styles.tabText, sport === option && styles.activeTabText]}>{option.toUpperCase()}</Text></Pressable>)}</View>
     <View style={styles.freshness}><View style={styles.dot} /><Text style={styles.freshnessText}>{source}</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={20} /></Pressable></View>
+    {!!picks.length && <SignalSplit over={positiveEdges} under={picks.length - positiveEdges} />}
     <View style={styles.search}><MaterialIcons name="search" size={19} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Search player, team, or market" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{(['all', 'pending', 'tracked'] as Filter[]).map(option => <Pressable key={option} onPress={() => setFilter(option)} style={[styles.filter, filter === option && styles.activeFilter]}><Text style={[styles.filterText, filter === option && styles.activeFilterText]}>{option === 'all' ? 'ALL PREDICTIONS' : option.toUpperCase()}</Text></Pressable>)}</ScrollView>
 
@@ -98,6 +100,7 @@ function PredictionCard({ pick, tracked, expanded, onToggleTrack, onToggleDetail
     <View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{pick.player}{pick.position ? ` · ${pick.position}` : ''}</Text><Text style={styles.team}>{pick.team} · {pick.sport}</Text></View><View style={[styles.confidence, { backgroundColor: pick.confidence >= 80 ? '#173E35' : '#173967' }]}><Text style={[styles.confidenceValue, { color: pick.confidence >= 80 ? '#65E4B8' : '#9BC8FF' }]}>{pick.confidence}%</Text><Text style={styles.confidenceLabel}>CONF.</Text></View></View>
     <Text style={styles.market}>{pick.stat} <Text style={[styles.selection, !positive && styles.under]}>{selection} {number(pick.line)}</Text></Text>
     <View style={styles.metrics}><Metric label="PROJECTED" value={number(pick.projection)} icon="insights" /><Metric label="MODEL EDGE" value={pick.edge === undefined ? '—' : `${positive ? '+' : ''}${number(pick.edge, '%')}`} icon="trending-up" accent={positive ? '#65E4B8' : '#FF9BA7'} /><Metric label="MARKET LINE" value={number(pick.line)} icon="timeline" /></View>
+    <ProjectionBars line={pick.line} projection={pick.projection} />
     <Text style={styles.analysis}>{pick.analysis}</Text>
     {expanded && <View style={styles.detail}><Text style={styles.detailTitle}>MODEL DETAILS</Text><Text style={styles.detailText}>This pending prediction compares the current projection with the displayed line. Confidence is calibrated across the app and is capped at 92%.</Text><Text style={styles.detailSource}>SOURCE · {pick.source ?? 'Current data model'}</Text></View>}
     <View style={styles.footer}><Pressable onPress={onToggleDetail} style={styles.textButton}><Text style={styles.textButtonLabel}>{expanded ? 'Hide details' : 'View details'}</Text><MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color={colors.primary} /></Pressable><Pressable onPress={onToggleTrack} style={[styles.track, tracked && styles.tracked]}><MaterialIcons name={tracked ? 'bookmark' : 'bookmark-border'} size={16} color="#fff" /><Text style={styles.trackText}>{tracked ? 'Tracked' : 'Track'}</Text></Pressable></View>

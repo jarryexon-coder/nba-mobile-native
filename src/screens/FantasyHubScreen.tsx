@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
+import { MiniBarChart } from '../components/DataVisuals';
 import { DraftPick, FantasySport, getDraftRankings, getFantasyHubPlayers, getSleeperLeague, SleeperLeague } from '../services/fantasyHub';
 import { Player } from '../services/playerData';
 import { colors } from '../theme';
@@ -63,6 +64,7 @@ export function FantasyHubScreen() {
         <View style={styles.positionRow}><Pressable onPress={() => setDraftPosition('ALL')} style={[styles.position, draftPosition === 'ALL' && styles.activePosition]}><Text style={[styles.positionText, draftPosition === 'ALL' && styles.activePositionText]}>ALL</Text></Pressable>{positions.map(position => <Pressable key={position} onPress={() => setDraftPosition(position)} style={[styles.position, draftPosition === position && styles.activePosition]}><Text style={[styles.positionText, draftPosition === position && styles.activePositionText]}>{position}</Text></Pressable>)}</View>
         <DraftList title={`TOP 5 PROJECTED · ${draftPosition}`} players={topProjections} metric="projection" />
         <DraftList title={`TOP 5 VALUE · ${draftPosition}`} players={bestValues} metric="value" />
+        <MiniBarChart title={`PROJECTION COMPARISON · ${draftPosition}`} data={topProjections.map(player => ({ label: player.name.split(' ').at(-1) ?? player.name, value: player.projection ?? 0, valueLabel: `${number(player.projection)} proj` }))} />
       </View>}
       {league && <View style={styles.section}><Text style={styles.sectionTitle}>LEAGUE ROSTERS</Text>{league.rosters.map(roster => <View key={roster.id} style={styles.draftRow}><Text style={styles.rank}>{roster.playerCount}</Text><View style={styles.copy}><Text style={styles.name}>{roster.owner}</Text><Text style={styles.meta}>{roster.starterCount} starters · {roster.wins}-{roster.losses} record</Text></View></View>)}</View>}
       <View style={styles.section}><Text style={styles.sectionTitle}>PLAYER POOL</Text>{players.slice(0, 30).map(player => <View key={player.id} style={styles.player}><View style={styles.copy}><Text style={styles.name}>{player.name}</Text><Text style={styles.meta}>{player.team} · {player.position}</Text><Text style={styles.stats}>{Object.entries(player.stats).slice(0, 3).map(([key, value]) => `${key.replace(/_/g, ' ').toUpperCase()} ${number(value)}`).join(' · ') || 'Season data loading'}</Text></View><Text style={styles.value}>{number(player.projection ?? player.fantasyPoints)}<Text style={styles.unit}> PROJ</Text></Text></View>)}</View>
