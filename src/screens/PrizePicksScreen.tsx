@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '../components/Screen';
+import { ProjectionBars, SignalSplit } from '../components/DataVisuals';
 import { generateInsights, GeneratedInsight } from '../services/generator';
 import { getPlayerProps, PlayerProp } from '../services/playerData';
 import { colors } from '../theme';
@@ -15,6 +16,10 @@ type ResearchProp = PlayerProp & { modelProjection: number; modelEdge: number; c
 const display = (value?: number, suffix = '') => value === undefined || !Number.isFinite(value) ? '—' : `${Math.abs(value % 1) < .001 ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
 const title = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
+const impliedProbability = (odds?: number) => {
+  if (odds === undefined || !Number.isFinite(odds)) return .5;
+  return odds > 0 ? 100 / (odds + 100) : Math.abs(odds) / (Math.abs(odds) + 100);
+};
 
 function marketScale(sport: Sport, market: string) {
   const label = market.toLowerCase();
@@ -45,18 +50,19 @@ function calibrateProp(prop: PlayerProp, sport: Sport): ResearchProp {
   const providerProjection = prop.projection!;
   const projection = line + (providerProjection - line) * .82;
   const difference = projection - line;
-  const projectionEdge = 12 * Math.tanh(difference / marketScale(sport, prop.market));
-  // The live feed has its own edge and confidence fields. Blend those inputs
-  // with the projection gap so a common market line never flattens the board.
-  const providerEdge = prop.edge === undefined ? undefined : clamp(Math.abs(prop.edge), 0, 15) * (prop.providerSide === 'Under' ? -1 : prop.providerSide === 'Over' ? 1 : Math.sign(projectionEdge || prop.edge));
-  const blendedEdge = clamp(projectionEdge * .58 + (providerEdge ?? projectionEdge) * .42, -12, 12);
-  // A supplied market side is an explicit live-feed selection. Retain it for
-  // the displayed direction, even when the model's projected margin is small.
-  const side: Side = prop.providerSide === 'Under' ? 'UNDER' : prop.providerSide === 'Over' ? 'OVER' : blendedEdge >= 0 ? 'OVER' : 'UNDER';
+  // Compress raw percentage gaps gradually rather than clipping them at one
+  // shared cap. This preserves meaningful differences between two 0.5 lines.
+  const projectionEdge = 10 * Math.tanh((difference / marketScale(sport, prop.market)) * .32);
+  const rawProviderEdge = prop.edge ?? 0;
+  const providerEdge = 7 * Math.tanh(rawProviderEdge / 28);
+  const blendedEdge = clamp(projectionEdge * .72 + providerEdge * .28, -16, 16);
+  const side: Side = blendedEdge >= 0 ? 'OVER' : 'UNDER';
   const edge = Math.abs(blendedEdge) * (side === 'OVER' ? 1 : -1);
+  const selectedOdds = side === 'OVER' ? prop.overOdds ?? prop.odds : prop.underOdds ?? prop.odds;
+  const priceSignal = clamp((impliedProbability(selectedOdds) - .5) * 12, -3, 4);
   const providerConfidence = prop.providerConfidence === undefined ? 0 : clamp(prop.providerConfidence, 50, 90) - 50;
-  const confidence = Math.round(clamp(52 + Math.abs(edge) * 1.65 + providerConfidence * .23 + (prop.odds !== undefined ? 1 : 0), 52, 84));
-  return { ...prop, modelProjection: projection, modelEdge: edge, confidence, side };
+  const confidence = Math.round(clamp(51 + Math.abs(edge) * 1.45 + priceSignal + providerConfidence * .14, 52, 84));
+  return { ...prop, odds: selectedOdds, modelProjection: projection, modelEdge: edge, confidence, side };
 }
 
 function generatedAsProp(item: GeneratedInsight, sport: Sport, index: number): PlayerProp {
@@ -118,6 +124,7 @@ export function PrizePicksScreen() {
     <View style={styles.hero}><Text style={styles.eyebrow}>PROP RESEARCH · LIVE LINES</Text><Text style={styles.heading}>PrizePicks board</Text><Text style={styles.description}>Explore available player lines with a separate, line-aware projection model. These are research signals—not a guarantee or wager recommendation.</Text><View style={styles.summary}><Summary value={String(allVisible.length)} label="AVAILABLE"/><Summary value={display(averageEdge, '%')} label="AVG EDGE"/><Summary value={String(allVisible.filter(prop => prop.side === 'OVER').length)} label="OVER LEANS"/></View></View>
     <View style={styles.sportTabs}>{sports.map(option => <Pressable key={option} onPress={() => setSport(option)} style={[styles.sportTab, sport === option && styles.activeSport]}><Text style={[styles.sportText, sport === option && styles.activeSportText]}>{option.toUpperCase()}</Text></Pressable>)}</View>
     <View style={styles.toolbar}><Pressable onPress={() => load(true)} style={styles.live}><View style={styles.dot}/><Text style={styles.liveText}>Live prop feed</Text><MaterialIcons name="refresh" size={18} color={colors.primary}/></Pressable>{sport !== 'mlb' && <Pressable onPress={createProps} disabled={generating} style={styles.generate}><MaterialIcons name="auto-awesome" size={16} color="#fff"/><Text style={styles.generateText}>{generating ? 'Generating…' : 'Generate'}</Text></Pressable>}</View>
+    {!!props.length && <SignalSplit over={props.filter(prop => prop.side === 'OVER').length} under={props.filter(prop => prop.side === 'UNDER').length} />}
     <View style={styles.viewTabs}>{([{ key: 'all', label: 'ALL LINES' }, { key: 'top', label: 'TOP EDGE' }, { key: 'generator', label: 'GENERATED' }] as { key: ViewMode; label: string }[]).map(item => <Pressable key={item.key} onPress={() => setView(item.key)} style={[styles.viewTab, view === item.key && styles.activeView]}><Text style={[styles.viewText, view === item.key && styles.activeViewText]}>{item.label}</Text></Pressable>)}</View>
     {view !== 'generator' && <><View style={styles.search}><MaterialIcons name="search" size={19} color={colors.muted}/><TextInput value={search} onChangeText={setSearch} placeholder="Search player, team, or stat" placeholderTextColor={colors.muted} style={styles.searchInput}/></View><View style={styles.filterLabelRow}><Text style={styles.filterLabel}>MINIMUM MODEL EDGE</Text><Text style={styles.filterValue}>{minimumEdge ? `${minimumEdge}%+` : 'All lines'}</Text></View><View style={styles.filterRow}>{[0, 3, 5, 8].map(value => <Pressable key={value} onPress={() => setMinimumEdge(value)} style={[styles.filter, minimumEdge === value && styles.activeFilter]}><Text style={[styles.filterText, minimumEdge === value && styles.activeFilterText]}>{value ? `${value}%+` : 'ALL'}</Text></Pressable>)}</View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statRow}><Pressable onPress={() => setStat('ALL')} style={[styles.filter, stat === 'ALL' && styles.activeFilter]}><Text style={[styles.filterText, stat === 'ALL' && styles.activeFilterText]}>ALL STATS</Text></Pressable>{statTypes.map(item => <Pressable key={item} onPress={() => setStat(item)} style={[styles.filter, stat === item && styles.activeFilter]}><Text style={[styles.filterText, stat === item && styles.activeFilterText]}>{title(item).toUpperCase()}</Text></Pressable>)}</ScrollView></>}
     {view === 'generator' && sport === 'mlb' && <View style={styles.notice}><MaterialIcons name="info-outline" size={19} color="#9BBEFF"/><Text style={styles.noticeText}>MLB shows live line research. Custom generation is available for NBA and NFL.</Text></View>}
@@ -144,7 +151,7 @@ function balancedBySide(props: ResearchProp[]) {
 }
 
 function Summary({ value, label }: { value: string; label: string }) { return <View style={styles.summaryItem}><Text style={styles.summaryValue}>{value}</Text><Text style={styles.summaryLabel}>{label}</Text></View>; }
-function PropCard({ prop }: { prop: ResearchProp }) { const over = prop.side === 'OVER'; return <View style={[styles.card, { borderLeftColor: over ? '#52D5A1' : '#FF8493' }]}><View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{prop.player}</Text><Text style={styles.team}>{prop.team}{prop.game ? ` · ${prop.game}` : ''}</Text></View><View style={[styles.confidence, { backgroundColor: over ? '#173E35' : '#4B2830' }]}><Text style={[styles.confidenceValue, { color: over ? '#65E4B8' : '#FF9DA8' }]}>{prop.confidence}%</Text><Text style={styles.confidenceLabel}>MODEL</Text></View></View><Text style={styles.market}>{title(prop.market)} · <Text style={[styles.side, !over && styles.under]}>{prop.side} {display(prop.line)}</Text></Text><View style={styles.numbers}><Metric label="MODEL PROJ." value={display(prop.modelProjection)} icon="insights"/><Metric label="LINE EDGE" value={`${prop.modelEdge >= 0 ? '+' : ''}${display(prop.modelEdge, '%')}`} icon="trending-up" accent={over ? '#65E4B8' : '#FF9DA8'}/><Metric label="LIVE LINE" value={display(prop.line)} icon="timeline"/></View>{prop.odds !== undefined && <Text style={styles.odds}>Listed odds {prop.odds > 0 ? '+' : ''}{prop.odds}</Text>}<Text style={styles.note}>Projection is independently calibrated against the current line and market type.</Text></View>; }
+function PropCard({ prop }: { prop: ResearchProp }) { const over = prop.side === 'OVER'; return <View style={[styles.card, { borderLeftColor: over ? '#52D5A1' : '#FF8493' }]}><View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{prop.player}</Text><Text style={styles.team}>{prop.team}{prop.game ? ` · ${prop.game}` : ''}</Text></View><View style={[styles.confidence, { backgroundColor: over ? '#173E35' : '#4B2830' }]}><Text style={[styles.confidenceValue, { color: over ? '#65E4B8' : '#FF9DA8' }]}>{prop.confidence}%</Text><Text style={styles.confidenceLabel}>MODEL</Text></View></View><Text style={styles.market}>{title(prop.market)} · <Text style={[styles.side, !over && styles.under]}>{prop.side} {display(prop.line)}</Text></Text><View style={styles.numbers}><Metric label="MODEL PROJ." value={display(prop.modelProjection)} icon="insights"/><Metric label="LINE EDGE" value={`${prop.modelEdge >= 0 ? '+' : ''}${display(prop.modelEdge, '%')}`} icon="trending-up" accent={over ? '#65E4B8' : '#FF9DA8'}/><Metric label="LIVE LINE" value={display(prop.line)} icon="timeline"/></View><ProjectionBars line={prop.line} projection={prop.modelProjection}/>{prop.odds !== undefined && <Text style={styles.odds}>Selected-side odds {prop.odds > 0 ? '+' : ''}{prop.odds}</Text>}<Text style={styles.note}>Projection is independently calibrated against the current line, market type, and selected-side price.</Text></View>; }
 function Metric({ label, value, icon, accent }: { label: string; value: string; icon: 'insights' | 'trending-up' | 'timeline'; accent?: string }) { return <View style={styles.metric}><MaterialIcons name={icon} size={16} color={accent ?? colors.primary}/><Text style={[styles.metricValue, accent ? { color: accent } : undefined]}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>; }
 function Failure({ error, retry }: { error: string; retry: () => void }) { return <View style={styles.state}><MaterialIcons name="cloud-off" size={28} color={colors.danger}/><Text style={styles.stateText}>{error}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.retryText}>Try again</Text></Pressable></View>; }
 function Empty({ generated }: { generated: boolean }) { return <View style={styles.state}><MaterialIcons name={generated ? 'auto-awesome' : 'filter-list'} size={28} color={colors.muted}/><Text style={styles.stateText}>{generated ? 'Generate NBA or NFL research to see a custom set here.' : 'No prop lines match these filters right now.'}</Text></View>; }

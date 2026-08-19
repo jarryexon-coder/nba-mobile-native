@@ -18,6 +18,8 @@ export type PlayerProp = {
   line: number;
   projection?: number;
   odds?: number;
+  overOdds?: number;
+  underOdds?: number;
   game?: string;
   opponent?: string;
   edge?: number;
@@ -140,6 +142,8 @@ export async function getPlayerProps(sport = 'nba', force = false): Promise<Play
       line,
       projection,
       odds: numberValue(source.odds ?? source.over_odds),
+      overOdds: numberValue(source.over_odds),
+      underOdds: numberValue(source.under_odds),
       game: typeof source.game === 'string' ? source.game : undefined,
       opponent: typeof source.opponent === 'string' ? source.opponent : typeof source.opponent_team === 'string' ? source.opponent_team : undefined,
       edge: edge === undefined ? (projection === undefined || !line ? undefined : ((projection - line) / line) * 100) : (Math.abs(edge) <= 1 ? edge * 100 : edge),
