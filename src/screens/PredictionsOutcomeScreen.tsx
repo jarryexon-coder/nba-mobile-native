@@ -4,12 +4,13 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { Screen } from '../components/Screen';
 import { ProjectionBars, SignalSplit } from '../components/DataVisuals';
 import { getPlayerProps, PlayerProp } from '../services/playerData';
+import { Calibration, getPredictionCalibration, recordPredictionLedger } from '../services/predictionLedger';
 import { colors } from '../theme';
 
 const sports = ['nba', 'nfl', 'mlb'] as const;
 type Sport = (typeof sports)[number];
 type Filter = 'all' | 'pending' | 'tracked';
-type Prediction = { id: string; player: string; team: string; sport: string; stat: string; line: number; projection: number; confidence: number; edge: number; type: 'Over' | 'Under'; analysis: string; source: string; position?: string };
+type Prediction = { id: string; player: string; team: string; sport: string; sportKey: Sport; stat: string; line: number; projection: number; confidence: number; edge: number; type: 'Over' | 'Under'; analysis: string; source: string; game?: string; odds?: number; position?: string };
 
 const number = (value?: number, suffix = '') => value === undefined || !Number.isFinite(value)
   ? '—' : `${Math.abs(value % 1) < .001 ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
@@ -33,8 +34,9 @@ const asPrediction = (prop: PlayerProp, sport: Sport): Prediction => {
   const priceSignal = clamp((impliedProbability(selectedOdds) - .5) * 12, -3, 4);
   const confidence = Math.round(clamp(51 + Math.abs(edge) * 1.45 + priceSignal, 52, 90));
   return {
-    id: prop.id, player: prop.player, team: prop.team || '—', sport: sport.toUpperCase(), stat: prop.market,
+    id: prop.id, player: prop.player, team: prop.team || prop.game || '—', sport: sport.toUpperCase(), sportKey: sport, stat: prop.market,
     line: prop.line, projection, confidence, edge, type,
+    game: prop.game, odds: selectedOdds,
     analysis: `Calibrated projection ${projection.toFixed(1)} compared with the posted ${prop.line.toFixed(1)} line and selected-side price.`,
     source: sport === 'mlb' ? 'The Odds API line + BallDontLie projection' : 'The Odds API line + Tank01 projection',
   };
@@ -52,6 +54,7 @@ export function PredictionsOutcomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string>();
+  const [calibration, setCalibration] = useState<Calibration>();
 
   const load = useCallback(async (refresh = false) => {
     refresh ? setRefreshing(true) : setLoading(true);
@@ -64,7 +67,14 @@ export function PredictionsOutcomeScreen() {
         const existing = unique.get(key);
         if (!existing || Math.abs(pick.edge) > Math.abs(existing.edge)) unique.set(key, pick);
       });
-      setPicks([...unique.values()]);
+      const predictions = [...unique.values()];
+      setPicks(predictions);
+      void recordPredictionLedger(predictions.map(pick => ({
+        id: pick.id, sport: pick.sportKey, player: pick.player, team: pick.team, market: pick.stat,
+        game: pick.game, line: pick.line, projection: pick.projection, confidence: pick.confidence,
+        edge: pick.edge, side: pick.type, odds: pick.odds, source: pick.source,
+      }))).catch(() => undefined);
+      setCalibration(await getPredictionCalibration(sport).catch(() => undefined));
       setDate(new Date().toISOString().slice(0, 10));
       setSource(sport === 'mlb' ? 'The Odds API lines + BallDontLie projections' : 'The Odds API lines + Tank01 projections');
       setExpanded(undefined);
@@ -85,13 +95,16 @@ export function PredictionsOutcomeScreen() {
   const averageConfidence = picks.length ? Math.round(picks.reduce((sum, pick) => sum + pick.confidence, 0) / picks.length) : 0;
   const positiveEdges = picks.filter(pick => (pick.edge ?? 0) > 0).length;
   const displayDate = date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Today';
+  const calibrationText = calibration?.overall.calibrated
+    ? `${calibration.overall.hit_rate}% observed across ${calibration.overall.settled_count} settled ${sport.toUpperCase()} predictions`
+    : `Tracking results · ${calibration?.overall.settled_count ?? 0}/${calibration?.minimum_sample ?? 30} settled predictions needed before confidence is calibrated`;
   const toggleTracked = (id: string) => setTracked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
 
   return <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.primary} />}>
     <View style={styles.hero}>
       <Text style={styles.eyebrow}>PREDICTION OUTCOMES · {displayDate.toUpperCase()}</Text>
       <Text style={styles.heading}>Model predictions</Text>
-      <Text style={styles.description}>Live projection signals, market lines, and transparent confidence. Outcomes remain pending until their games finish.</Text>
+      <Text style={styles.description}>Live projection signals and market lines. {calibrationText}</Text>
       <View style={styles.summary}>
         <Summary value={String(picks.length)} label="ACTIVE" />
         <Summary value={`${averageConfidence}%`} label="AVG CONF." />
@@ -100,7 +113,7 @@ export function PredictionsOutcomeScreen() {
     </View>
 
     <View style={styles.tabs}>{sports.map(option => <Pressable key={option} onPress={() => setSport(option)} style={[styles.tab, sport === option && styles.activeTab]}><Text style={[styles.tabText, sport === option && styles.activeTabText]}>{option.toUpperCase()}</Text></Pressable>)}</View>
-    <View style={styles.freshness}><View style={styles.dot} /><Text style={styles.freshnessText}>{source}</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={20} /></Pressable></View>
+    <View style={styles.freshness}><View style={styles.dot} /><Text style={styles.freshnessText}>{source} · {calibration?.overall.calibrated ? 'MEASURED' : 'TRACKING'}</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={20} /></Pressable></View>
     {!!picks.length && <SignalSplit over={positiveEdges} under={picks.length - positiveEdges} />}
     <View style={styles.search}><MaterialIcons name="search" size={19} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Search player, team, or market" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{(['all', 'pending', 'tracked'] as Filter[]).map(option => <Pressable key={option} onPress={() => setFilter(option)} style={[styles.filter, filter === option && styles.activeFilter]}><Text style={[styles.filterText, filter === option && styles.activeFilterText]}>{option === 'all' ? 'ALL PREDICTIONS' : option.toUpperCase()}</Text></Pressable>)}</ScrollView>
@@ -120,7 +133,7 @@ function PredictionCard({ pick, tracked, expanded, onToggleTrack, onToggleDetail
     <View style={styles.metrics}><Metric label="PROJECTED" value={number(pick.projection)} icon="insights" /><Metric label="MODEL EDGE" value={pick.edge === undefined ? '—' : `${positive ? '+' : ''}${number(pick.edge, '%')}`} icon="trending-up" accent={positive ? '#65E4B8' : '#FF9BA7'} /><Metric label="MARKET LINE" value={number(pick.line)} icon="timeline" /></View>
     <ProjectionBars line={pick.line} projection={pick.projection} />
     <Text style={styles.analysis}>{pick.analysis}</Text>
-    {expanded && <View style={styles.detail}><Text style={styles.detailTitle}>MODEL DETAILS</Text><Text style={styles.detailText}>This pending prediction compares the current projection with the displayed line. Confidence is calibrated across the app and is capped at 92%.</Text><Text style={styles.detailSource}>SOURCE · {pick.source ?? 'Current data model'}</Text></View>}
+    {expanded && <View style={styles.detail}><Text style={styles.detailTitle}>MODEL DETAILS</Text><Text style={styles.detailText}>This pending prediction compares the current projection with the displayed line. It is added to the results ledger and is only used for confidence calibration after a verified final stat is recorded.</Text><Text style={styles.detailSource}>SOURCE · {pick.source ?? 'Current data model'}</Text></View>}
     <View style={styles.footer}><Pressable onPress={onToggleDetail} style={styles.textButton}><Text style={styles.textButtonLabel}>{expanded ? 'Hide details' : 'View details'}</Text><MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color={colors.primary} /></Pressable><Pressable onPress={onToggleTrack} style={[styles.track, tracked && styles.tracked]}><MaterialIcons name={tracked ? 'bookmark' : 'bookmark-border'} size={16} color="#fff" /><Text style={styles.trackText}>{tracked ? 'Tracked' : 'Track'}</Text></Pressable></View>
   </View>;
 }
