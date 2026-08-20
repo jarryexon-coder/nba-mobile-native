@@ -22,6 +22,7 @@ const marketScale = (sport: Sport, value: string) => {
   if (sport === 'nfl') return market.includes('yard') ? 18 : market.includes('reception') ? 1.4 : 1.5;
   return market.includes('point') ? 4.5 : market.includes('rebound') ? 2.2 : market.includes('assist') ? 1.8 : 1.5;
 };
+const normalizedMarket = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 const asPrediction = (prop: PlayerProp, sport: Sport): Prediction => {
   const providerProjection = prop.projection!;
   const projection = prop.line + (providerProjection - prop.line) * .86;
@@ -67,14 +68,21 @@ export function PredictionsOutcomeScreen() {
         const existing = unique.get(key);
         if (!existing || Math.abs(pick.edge) > Math.abs(existing.edge)) unique.set(key, pick);
       });
-      const predictions = [...unique.values()];
+      const rawPredictions = [...unique.values()];
+      const latestCalibration = await getPredictionCalibration(sport).catch(() => undefined);
+      const predictions = rawPredictions.map(pick => {
+        const market = Object.entries(latestCalibration?.markets ?? {}).find(([name]) => normalizedMarket(name) === normalizedMarket(pick.stat))?.[1];
+        return market?.calibrated && market.shrunk_hit_rate !== null
+          ? { ...pick, confidence: Math.round(clamp(market.shrunk_hit_rate, 50, 92)) }
+          : pick;
+      });
       setPicks(predictions);
       void recordPredictionLedger(predictions.map(pick => ({
         id: pick.id, sport: pick.sportKey, player: pick.player, team: pick.team, market: pick.stat,
         game: pick.game, line: pick.line, projection: pick.projection, confidence: pick.confidence,
         edge: pick.edge, side: pick.type, odds: pick.odds, source: pick.source,
       }))).catch(() => undefined);
-      setCalibration(await getPredictionCalibration(sport).catch(() => undefined));
+      setCalibration(latestCalibration);
       setDate(new Date().toISOString().slice(0, 10));
       setSource(sport === 'mlb' ? 'The Odds API lines + BallDontLie projections' : 'The Odds API lines + Tank01 projections');
       setExpanded(undefined);
@@ -118,17 +126,17 @@ export function PredictionsOutcomeScreen() {
     <View style={styles.search}><MaterialIcons name="search" size={19} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Search player, team, or market" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{(['all', 'pending', 'tracked'] as Filter[]).map(option => <Pressable key={option} onPress={() => setFilter(option)} style={[styles.filter, filter === option && styles.activeFilter]}><Text style={[styles.filterText, filter === option && styles.activeFilterText]}>{option === 'all' ? 'ALL PREDICTIONS' : option.toUpperCase()}</Text></Pressable>)}</ScrollView>
 
-    {loading ? <ActivityIndicator color={colors.primary} size="large" style={styles.loader} /> : error ? <Failure error={error} retry={() => load()} /> : !shown.length ? <Empty tracked={filter === 'tracked'} /> : <View style={styles.list}>{shown.map(pick => <PredictionCard key={pick.id} pick={pick} tracked={tracked.includes(pick.id)} expanded={expanded === pick.id} onToggleTrack={() => toggleTracked(pick.id)} onToggleDetail={() => setExpanded(current => current === pick.id ? undefined : pick.id)} />)}</View>}
+    {loading ? <ActivityIndicator color={colors.primary} size="large" style={styles.loader} /> : error ? <Failure error={error} retry={() => load()} /> : !shown.length ? <Empty tracked={filter === 'tracked'} /> : <View style={styles.list}>{shown.map(pick => <PredictionCard key={pick.id} pick={pick} calibrated={Boolean(Object.entries(calibration?.markets ?? {}).find(([name, value]) => normalizedMarket(name) === normalizedMarket(pick.stat))?.[1].calibrated)} tracked={tracked.includes(pick.id)} expanded={expanded === pick.id} onToggleTrack={() => toggleTracked(pick.id)} onToggleDetail={() => setExpanded(current => current === pick.id ? undefined : pick.id)} />)}</View>}
   </Screen>;
 }
 
 function Summary({ value, label }: { value: string; label: string }) { return <View style={styles.summaryItem}><Text style={styles.summaryValue}>{value}</Text><Text style={styles.summaryLabel}>{label}</Text></View>; }
 
-function PredictionCard({ pick, tracked, expanded, onToggleTrack, onToggleDetail }: { pick: Prediction; tracked: boolean; expanded: boolean; onToggleTrack: () => void; onToggleDetail: () => void }) {
+function PredictionCard({ pick, calibrated, tracked, expanded, onToggleTrack, onToggleDetail }: { pick: Prediction; calibrated: boolean; tracked: boolean; expanded: boolean; onToggleTrack: () => void; onToggleDetail: () => void }) {
   const positive = (pick.edge ?? 0) >= 0;
   const selection = pick.type ?? (positive ? 'Over' : 'Under');
   return <View style={[styles.card, { borderLeftColor: positive ? '#52D5A1' : '#FF8190' }]}>
-    <View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{pick.player}{pick.position ? ` · ${pick.position}` : ''}</Text><Text style={styles.team}>{pick.team} · {pick.sport}</Text></View><View style={[styles.confidence, { backgroundColor: pick.confidence >= 80 ? '#173E35' : '#173967' }]}><Text style={[styles.confidenceValue, { color: pick.confidence >= 80 ? '#65E4B8' : '#9BC8FF' }]}>{pick.confidence}%</Text><Text style={styles.confidenceLabel}>CONF.</Text></View></View>
+    <View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{pick.player}{pick.position ? ` · ${pick.position}` : ''}</Text><Text style={styles.team}>{pick.team} · {pick.sport}</Text></View><View style={[styles.confidence, { backgroundColor: pick.confidence >= 80 ? '#173E35' : '#173967' }]}><Text style={[styles.confidenceValue, { color: pick.confidence >= 80 ? '#65E4B8' : '#9BC8FF' }]}>{pick.confidence}%</Text><Text style={styles.confidenceLabel}>{calibrated ? 'MEASURED' : 'MODEL'}</Text></View></View>
     <Text style={styles.market}>{pick.stat} <Text style={[styles.selection, !positive && styles.under]}>{selection} {number(pick.line)}</Text></Text>
     <View style={styles.metrics}><Metric label="PROJECTED" value={number(pick.projection)} icon="insights" /><Metric label="MODEL EDGE" value={pick.edge === undefined ? '—' : `${positive ? '+' : ''}${number(pick.edge, '%')}`} icon="trending-up" accent={positive ? '#65E4B8' : '#FF9BA7'} /><Metric label="MARKET LINE" value={number(pick.line)} icon="timeline" /></View>
     <ProjectionBars line={pick.line} projection={pick.projection} />
