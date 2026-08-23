@@ -28,6 +28,13 @@ export type PlayerProp = {
   bookmaker?: string;
   providerUpdatedAt?: string;
   projectionAvailable?: boolean;
+  marketConsensus?: boolean;
+  fairProbabilityOver?: number;
+  bookCount?: number;
+  consensusBookmakers?: string[];
+  consensusTakenAt?: string;
+  referenceBookmaker?: string;
+  projectionSampleGames?: number;
 };
 
 const numberValue = (value: unknown): number | undefined => {
@@ -62,7 +69,7 @@ export async function getPlayers(sport = 'nba'): Promise<Player[]> {
   const payload = await response.json();
   const rows = Array.isArray(payload) ? payload : payload.players ?? payload.data ?? [];
   if (!Array.isArray(rows)) return [];
-  return rows.map((item: unknown, index: number) => {
+  return rows.map((item: unknown, index: number): Player => {
     const source = objectValue(item);
     const stats = playerStats(source);
     return {
@@ -83,7 +90,7 @@ async function getNFLDraftPlayers(): Promise<Player[]> {
   const payload = await response.json();
   const rows = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.players) ? payload.players : [];
   if (!Array.isArray(rows)) return [];
-  return rows.map((item: unknown, index: number) => {
+  return rows.map((item: unknown, index: number): Player => {
     const source = objectValue(item);
     const stats = playerStats(source);
     const projected = numberValue(source.projectedPoints ?? source.projected_points ?? source.projection);
@@ -104,7 +111,7 @@ export async function getNFLRosterPlayers(): Promise<Player[]> {
   if (!response.ok) throw new Error(`NFL roster data is unavailable (${response.status})`);
   const payload = await response.json();
   const rows = Array.isArray(payload.data) ? payload.data : [];
-  return rows.map((item: unknown, index: number) => {
+  return rows.map((item: unknown, index: number): Player => {
     const source = objectValue(item);
     return {
       id: String(source.id ?? index),
@@ -117,6 +124,10 @@ export async function getNFLRosterPlayers(): Promise<Player[]> {
 }
 
 export async function getPlayerProps(sport = 'nba', force = false): Promise<PlayerProp[]> {
+  if (sport === 'mlb') {
+    const consensus = await getSavedMlbMarketConsensus();
+    if (consensus.length) return consensus;
+  }
   const endpoint = `${PYTHON_API_BASE}/api/live-props?sport=${sport}&force=${force ? 'true' : 'false'}&_t=${Date.now()}`;
   const response = await authenticatedFetch(endpoint);
   if (!response.ok) {
@@ -153,5 +164,42 @@ export async function getPlayerProps(sport = 'nba', force = false): Promise<Play
       providerUpdatedAt: typeof source.provider_updated_at === 'string' ? source.provider_updated_at : undefined,
       projectionAvailable: source.projection_available === undefined ? projection !== undefined : Boolean(source.projection_available),
     };
-  }).filter(prop => prop.line > 0 && !/^unknown player$/i.test(prop.player));
+  }).filter((prop: PlayerProp) => prop.line > 0 && !/^unknown player$/i.test(prop.player));
+}
+
+/**
+ * Read the coherent pregame board captured by the server before first pitch.
+ * It deliberately exposes market facts only—no generated edge or pick.
+ */
+async function getSavedMlbMarketConsensus(): Promise<PlayerProp[]> {
+  const response = await authenticatedFetch(`${PYTHON_API_BASE}/api/prediction-ledger/market-consensus/mlb?limit=300&_t=${Date.now()}`);
+  if (!response.ok) return [];
+  const payload = await response.json().catch(() => ({}));
+  const rows = Array.isArray(payload.data) ? payload.data : [];
+  return rows.map((item: unknown, index: number): PlayerProp => {
+    const source = objectValue(item);
+    const fairProbabilityOver = numberValue(source.fair_probability_over);
+    const game = typeof source.game === 'string' ? source.game : undefined;
+    return {
+      id: String(source.id ?? `mlb-consensus-${index}`),
+      player: String(source.player ?? 'Unknown player'),
+      // The snapshot is player-prop market data and does not assume a roster
+      // mapping.  Keep the actual matchup visible instead of inventing a team.
+      team: 'Pregame market',
+      market: String(source.market ?? 'Player prop'),
+      line: numberValue(source.line) ?? 0,
+      projection: numberValue(source.projection),
+      overOdds: numberValue(source.over_odds),
+      underOdds: numberValue(source.under_odds),
+      game,
+      marketConsensus: true,
+      fairProbabilityOver,
+      bookCount: numberValue(source.book_count),
+      consensusBookmakers: Array.isArray(source.bookmakers) ? source.bookmakers.filter((value): value is string => typeof value === 'string') : [],
+      consensusTakenAt: typeof source.taken_at === 'string' ? source.taken_at : undefined,
+      referenceBookmaker: typeof source.reference_bookmaker === 'string' ? source.reference_bookmaker : undefined,
+      projectionSampleGames: numberValue(source.projection_sample_games),
+      projectionAvailable: numberValue(source.projection) !== undefined,
+    };
+  }).filter((prop: PlayerProp) => prop.line > 0 && !/^unknown player$/i.test(prop.player));
 }

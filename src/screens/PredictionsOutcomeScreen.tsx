@@ -10,7 +10,7 @@ import { colors } from '../theme';
 const sports = ['nba', 'nfl', 'mlb'] as const;
 type Sport = (typeof sports)[number];
 type Filter = 'all' | 'pending' | 'tracked';
-type Prediction = { id: string; player: string; team: string; sport: string; sportKey: Sport; stat: string; line: number; projection: number; confidence: number; edge: number; type: 'Over' | 'Under'; analysis: string; source: string; game?: string; odds?: number; position?: string };
+type Prediction = { id: string; player: string; team: string; sport: string; sportKey: Sport; stat: string; line: number; projection?: number; confidence: number; edge?: number; type: 'Over' | 'Under'; analysis: string; source: string; game?: string; odds?: number; position?: string; marketConsensus?: boolean; fairProbabilityOver?: number; bookCount?: number; overOdds?: number; underOdds?: number; referenceBookmaker?: string };
 
 const number = (value?: number, suffix = '') => value === undefined || !Number.isFinite(value)
   ? '—' : `${Math.abs(value % 1) < .001 ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
@@ -24,6 +24,18 @@ const marketScale = (sport: Sport, value: string) => {
 };
 const normalizedMarket = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 const asPrediction = (prop: PlayerProp, sport: Sport): Prediction => {
+  if (prop.marketConsensus) {
+    const fairOver = prop.fairProbabilityOver ?? 50;
+    return {
+      id: prop.id, player: prop.player, team: prop.team || 'Pregame market', sport: sport.toUpperCase(), sportKey: sport,
+      stat: prop.market, line: prop.line, projection: prop.projection, confidence: Math.round(fairOver),
+      type: fairOver >= 50 ? 'Over' : 'Under', game: prop.game, marketConsensus: true,
+      fairProbabilityOver: fairOver, bookCount: prop.bookCount, overOdds: prop.overOdds, underOdds: prop.underOdds,
+      referenceBookmaker: prop.referenceBookmaker,
+      analysis: `${prop.bookCount ?? 0} sportsbooks were included in the saved no-vig consensus. The provider projection is shown only as context; this card does not rank or recommend a side.`,
+      source: 'Saved multi-book pregame market consensus',
+    };
+  }
   const providerProjection = prop.projection!;
   const projection = prop.line + (providerProjection - prop.line) * .86;
   const rawEdge = prop.edge ?? ((providerProjection - prop.line) / prop.line) * 100;
@@ -63,13 +75,14 @@ export function PredictionsOutcomeScreen() {
     try {
       const rows = await getPlayerProps(sport, refresh);
       const unique = new Map<string, Prediction>();
-      rows.filter(prop => prop.projection !== undefined).map(prop => asPrediction(prop, sport)).forEach(pick => {
+      rows.filter(prop => prop.projection !== undefined || prop.marketConsensus).map(prop => asPrediction(prop, sport)).forEach(pick => {
         const key = `${pick.player.toLowerCase()}|${pick.stat.toLowerCase()}|${pick.team.toLowerCase()}`;
         const existing = unique.get(key);
-        if (!existing || Math.abs(pick.edge) > Math.abs(existing.edge)) unique.set(key, pick);
+        if (!existing || Math.abs(pick.edge ?? 0) > Math.abs(existing.edge ?? 0)) unique.set(key, pick);
       });
       const rawPredictions = [...unique.values()];
-      const latestCalibration = await getPredictionCalibration(sport).catch(() => undefined);
+      const marketBoard = sport === 'mlb' && rawPredictions.some(pick => pick.marketConsensus);
+      const latestCalibration = marketBoard ? undefined : await getPredictionCalibration(sport).catch(() => undefined);
       const predictions = rawPredictions.map(pick => {
         const market = Object.entries(latestCalibration?.markets ?? {}).find(([name]) => normalizedMarket(name) === normalizedMarket(pick.stat))?.[1];
         return market?.calibrated && market.shrunk_hit_rate !== null
@@ -77,14 +90,14 @@ export function PredictionsOutcomeScreen() {
           : pick;
       });
       setPicks(predictions);
-      void recordPredictionLedger(predictions.map(pick => ({
+      if (!marketBoard) void recordPredictionLedger(predictions.map(pick => ({
         id: pick.id, sport: pick.sportKey, player: pick.player, team: pick.team, market: pick.stat,
-        game: pick.game, line: pick.line, projection: pick.projection, confidence: pick.confidence,
-        edge: pick.edge, side: pick.type, odds: pick.odds, source: pick.source,
+        game: pick.game, line: pick.line, projection: pick.projection ?? pick.line, confidence: pick.confidence,
+        edge: pick.edge ?? 0, side: pick.type, odds: pick.odds, source: pick.source,
       }))).catch(() => undefined);
       setCalibration(latestCalibration);
       setDate(new Date().toISOString().slice(0, 10));
-      setSource(sport === 'mlb' ? 'The Odds API lines + BallDontLie projections' : 'The Odds API lines + Tank01 projections');
+      setSource(marketBoard ? 'Saved multi-book pregame consensus' : sport === 'mlb' ? 'The Odds API lines + BallDontLie projections' : 'The Odds API lines + Tank01 projections');
       setExpanded(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load prediction outcomes.');
@@ -102,6 +115,8 @@ export function PredictionsOutcomeScreen() {
   }).sort((left, right) => right.confidence - left.confidence || (right.edge ?? 0) - (left.edge ?? 0)), [filter, picks, search, tracked]);
   const averageConfidence = picks.length ? Math.round(picks.reduce((sum, pick) => sum + pick.confidence, 0) / picks.length) : 0;
   const positiveEdges = picks.filter(pick => (pick.edge ?? 0) > 0).length;
+  const marketBoard = picks.some(pick => pick.marketConsensus);
+  const averageBooks = picks.length ? (picks.reduce((sum, pick) => sum + (pick.bookCount ?? 0), 0) / picks.length).toFixed(1) : '—';
   const displayDate = date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Today';
   const calibrationText = calibration?.overall.calibrated
     ? `${calibration.overall.hit_rate}% observed across ${calibration.overall.settled_count} settled ${sport.toUpperCase()} predictions`
@@ -110,19 +125,19 @@ export function PredictionsOutcomeScreen() {
 
   return <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.primary} />}>
     <View style={styles.hero}>
-      <Text style={styles.eyebrow}>PREDICTION OUTCOMES · {displayDate.toUpperCase()}</Text>
-      <Text style={styles.heading}>Model predictions</Text>
-      <Text style={styles.description}>Live projection signals and market lines. {calibrationText}</Text>
+      <Text style={styles.eyebrow}>{marketBoard ? 'MLB PREGAME MARKET CONSENSUS' : `PREDICTION OUTCOMES · ${displayDate.toUpperCase()}`}</Text>
+      <Text style={styles.heading}>{marketBoard ? 'Market consensus' : 'Model predictions'}</Text>
+      <Text style={styles.description}>{marketBoard ? 'Saved multi-book lines and fair probabilities. Provider projections are context only; no model edge or recommendation is being shown.' : `Live projection signals and market lines. ${calibrationText}`}</Text>
       <View style={styles.summary}>
         <Summary value={String(picks.length)} label="ACTIVE" />
-        <Summary value={`${averageConfidence}%`} label="AVG CONF." />
-        <Summary value={String(positiveEdges)} label="OVER LEANS" />
+        <Summary value={`${averageConfidence}%`} label={marketBoard ? 'AVG FAIR OVER' : 'AVG CONF.'} />
+        <Summary value={marketBoard ? averageBooks : String(positiveEdges)} label={marketBoard ? 'AVG BOOKS' : 'OVER LEANS'} />
       </View>
     </View>
 
     <View style={styles.tabs}>{sports.map(option => <Pressable key={option} onPress={() => setSport(option)} style={[styles.tab, sport === option && styles.activeTab]}><Text style={[styles.tabText, sport === option && styles.activeTabText]}>{option.toUpperCase()}</Text></Pressable>)}</View>
     <View style={styles.freshness}><View style={styles.dot} /><Text style={styles.freshnessText}>{source} · {calibration?.overall.calibrated ? 'MEASURED' : 'TRACKING'}</Text><Pressable onPress={() => load(true)} hitSlop={10}><MaterialIcons name="refresh" color={colors.primary} size={20} /></Pressable></View>
-    {!!picks.length && <SignalSplit over={positiveEdges} under={picks.length - positiveEdges} />}
+    {!marketBoard && !!picks.length && <SignalSplit over={positiveEdges} under={picks.length - positiveEdges} />}
     <View style={styles.search}><MaterialIcons name="search" size={19} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Search player, team, or market" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{(['all', 'pending', 'tracked'] as Filter[]).map(option => <Pressable key={option} onPress={() => setFilter(option)} style={[styles.filter, filter === option && styles.activeFilter]}><Text style={[styles.filterText, filter === option && styles.activeFilterText]}>{option === 'all' ? 'ALL PREDICTIONS' : option.toUpperCase()}</Text></Pressable>)}</ScrollView>
 
@@ -133,16 +148,20 @@ export function PredictionsOutcomeScreen() {
 function Summary({ value, label }: { value: string; label: string }) { return <View style={styles.summaryItem}><Text style={styles.summaryValue}>{value}</Text><Text style={styles.summaryLabel}>{label}</Text></View>; }
 
 function PredictionCard({ pick, calibrated, tracked, expanded, onToggleTrack, onToggleDetail }: { pick: Prediction; calibrated: boolean; tracked: boolean; expanded: boolean; onToggleTrack: () => void; onToggleDetail: () => void }) {
-  const positive = (pick.edge ?? 0) >= 0;
+  const consensus = Boolean(pick.marketConsensus);
+  const positive = consensus ? pick.type === 'Over' : (pick.edge ?? 0) >= 0;
   const selection = pick.type ?? (positive ? 'Over' : 'Under');
-  return <View style={[styles.card, { borderLeftColor: positive ? '#52D5A1' : '#FF8190' }]}>
-    <View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{pick.player}{pick.position ? ` · ${pick.position}` : ''}</Text><Text style={styles.team}>{pick.team} · {pick.sport}</Text></View><View style={[styles.confidence, { backgroundColor: pick.confidence >= 80 ? '#173E35' : '#173967' }]}><Text style={[styles.confidenceValue, { color: pick.confidence >= 80 ? '#65E4B8' : '#9BC8FF' }]}>{pick.confidence}%</Text><Text style={styles.confidenceLabel}>{calibrated ? 'MEASURED' : 'MODEL'}</Text></View></View>
-    <Text style={styles.market}>{pick.stat} <Text style={[styles.selection, !positive && styles.under]}>{selection} {number(pick.line)}</Text></Text>
-    <View style={styles.metrics}><Metric label="PROJECTED" value={number(pick.projection)} icon="insights" /><Metric label="MODEL EDGE" value={pick.edge === undefined ? '—' : `${positive ? '+' : ''}${number(pick.edge, '%')}`} icon="trending-up" accent={positive ? '#65E4B8' : '#FF9BA7'} /><Metric label="MARKET LINE" value={number(pick.line)} icon="timeline" /></View>
-    <ProjectionBars line={pick.line} projection={pick.projection} />
+  const overOdds = pick.overOdds === undefined ? '—' : `${pick.overOdds > 0 ? '+' : ''}${pick.overOdds}`;
+  const underOdds = pick.underOdds === undefined ? '—' : `${pick.underOdds > 0 ? '+' : ''}${pick.underOdds}`;
+  return <View style={[styles.card, { borderLeftColor: consensus ? '#6C8CFF' : positive ? '#52D5A1' : '#FF8190' }]}>
+    <View style={styles.cardTop}><View style={styles.playerCopy}><Text style={styles.player}>{pick.player}{pick.position ? ` · ${pick.position}` : ''}</Text><Text style={styles.team}>{pick.game ?? pick.team} · {pick.sport}</Text></View><View style={[styles.confidence, { backgroundColor: consensus ? '#173967' : pick.confidence >= 80 ? '#173E35' : '#173967' }]}><Text style={[styles.confidenceValue, { color: consensus ? '#9BC8FF' : pick.confidence >= 80 ? '#65E4B8' : '#9BC8FF' }]}>{pick.confidence}%</Text><Text style={styles.confidenceLabel}>{consensus ? 'FAIR OVER' : calibrated ? 'MEASURED' : 'MODEL'}</Text></View></View>
+    <Text style={styles.market}>{pick.stat} <Text style={[styles.selection, !positive && !consensus && styles.under]}>{consensus ? `LINE ${number(pick.line)}` : `${selection} ${number(pick.line)}`}</Text></Text>
+    <View style={styles.metrics}>{consensus ? <><Metric label="PROVIDER PROJ." value={number(pick.projection)} icon="insights" /><Metric label="FAIR OVER" value={`${pick.confidence}%`} icon="timeline" accent="#9BC8FF" /><Metric label="CONSENSUS LINE" value={number(pick.line)} icon="timeline" /></> : <><Metric label="PROJECTED" value={number(pick.projection)} icon="insights" /><Metric label="MODEL EDGE" value={pick.edge === undefined ? '—' : `${positive ? '+' : ''}${number(pick.edge, '%')}`} icon="trending-up" accent={positive ? '#65E4B8' : '#FF9BA7'} /><Metric label="MARKET LINE" value={number(pick.line)} icon="timeline" /></>}</View>
+    {pick.projection !== undefined && <ProjectionBars line={pick.line} projection={pick.projection} />}
+    {consensus && <Text style={styles.detailSource}>CONSENSUS PRICES · OVER {overOdds} · UNDER {underOdds}{pick.bookCount ? ` · ${pick.bookCount} BOOKS` : ''}</Text>}
     <Text style={styles.analysis}>{pick.analysis}</Text>
-    {expanded && <View style={styles.detail}><Text style={styles.detailTitle}>MODEL DETAILS</Text><Text style={styles.detailText}>This pending prediction compares the current projection with the displayed line. It is added to the results ledger and is only used for confidence calibration after a verified final stat is recorded.</Text><Text style={styles.detailSource}>SOURCE · {pick.source ?? 'Current data model'}</Text></View>}
-    <View style={styles.footer}><Pressable onPress={onToggleDetail} style={styles.textButton}><Text style={styles.textButtonLabel}>{expanded ? 'Hide details' : 'View details'}</Text><MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color={colors.primary} /></Pressable><Pressable onPress={onToggleTrack} style={[styles.track, tracked && styles.tracked]}><MaterialIcons name={tracked ? 'bookmark' : 'bookmark-border'} size={16} color="#fff" /><Text style={styles.trackText}>{tracked ? 'Tracked' : 'Track'}</Text></Pressable></View>
+    {expanded && <View style={styles.detail}><Text style={styles.detailTitle}>{consensus ? 'MARKET DETAILS' : 'MODEL DETAILS'}</Text><Text style={styles.detailText}>{consensus ? 'This card reports a saved, multi-book no-vig probability and the actual two-sided prices captured before the game. It does not select a side or assert a model edge.' : 'This pending prediction compares the current projection with the displayed line. It is added to the results ledger and is only used for confidence calibration after a verified final stat is recorded.'}</Text><Text style={styles.detailSource}>SOURCE · {pick.source ?? 'Current data model'}</Text></View>}
+    <View style={styles.footer}><Pressable onPress={onToggleDetail} style={styles.textButton}><Text style={styles.textButtonLabel}>{expanded ? 'Hide details' : 'View details'}</Text><MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color={colors.primary} /></Pressable>{!consensus && <Pressable onPress={onToggleTrack} style={[styles.track, tracked && styles.tracked]}><MaterialIcons name={tracked ? 'bookmark' : 'bookmark-border'} size={16} color="#fff" /><Text style={styles.trackText}>{tracked ? 'Tracked' : 'Track'}</Text></Pressable>}</View>
   </View>;
 }
 
