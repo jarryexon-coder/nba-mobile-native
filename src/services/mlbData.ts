@@ -8,7 +8,7 @@ export type MLBRosterPlayer = { id: string; name: string; position: string; jers
 export type MLBTeamRoster = { id: string; name: string; abbreviation: string; league: string; division: string; players: MLBRosterPlayer[] };
 export type MLBMatchupSide = { id: string; name: string; abbreviation: string; projected_runs?: number; players: MLBPlayer[] };
 export type MLBMoneylineConsensus = { fair_home_win_probability: number; fair_away_win_probability: number; home_moneyline?: number; away_moneyline?: number; book_count: number; bookmakers: string[]; taken_at: string; source: string };
-export type MLBMatchup = { id: string; date?: string; status?: string; venue?: string; away: MLBMatchupSide; home: MLBMatchupSide; moneyline_consensus?: MLBMoneylineConsensus; season_context_method: string };
+export type MLBMatchup = { id: string; date?: string; status?: string; venue?: string; away: MLBMatchupSide; home: MLBMatchupSide; moneyline_consensus?: MLBMoneylineConsensus; game_state?: 'final' | 'scheduled_or_live'; final_score?: { away: number; home: number }; season_context_method: string };
 
 async function fetchData(path: string, force = false) {
   const response = await authenticatedFetch(`${API_BASE}${path}${path.includes('?') ? '&' : '?'}force=${force ? 'true' : 'false'}&_t=${Date.now()}`);
